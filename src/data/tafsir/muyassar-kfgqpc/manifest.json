@@ -1,0 +1,461 @@
+{
+"sourceSha256": "443a6927dbbf9df0fb63792dc83b83511f7d308f3ec322c9230fbebfe3c69c86",
+"surahs": {
+"1": {
+"verses": 7,
+"contentSha256": "69d866608b55311ff072c69768509944a46d871793cd924015bc0d5ad37de800"
+},
+"2": {
+"verses": 286,
+"contentSha256": "11a6f2cfe5cfd4e57baed57df63f1feada2ba71637c62bdaa15af3e30f582246"
+},
+"3": {
+"verses": 200,
+"contentSha256": "1498caba5630405cda9202c6639ba84e067b126d5849248d1f76cf098ff111ca"
+},
+"4": {
+"verses": 176,
+"contentSha256": "c3e1f957d61768801cc84651a4b242e4780bc31779474cf1e9e79aff9c3ce392"
+},
+"5": {
+"verses": 120,
+"contentSha256": "4f08a6683ded5b3327f7b01d3eeeb880a58790e69181b7d6f64d4f3ce55becf9"
+},
+"6": {
+"verses": 165,
+"contentSha256": "a1a5c517033ab9883bbf35cb98cb0c4506249449cc04dfc8752a00013fd307e0"
+},
+"7": {
+"verses": 206,
+"contentSha256": "d177a6d1c2b779c7145ebdb223ed43fb4f2071e6acf6f73f2189052616e632bd"
+},
+"8": {
+"verses": 75,
+"contentSha256": "c068ed609c8b1dc875f21d2992a18dcec30e0b3a27eb72aca89bf3ce5e7e6dcc"
+},
+"9": {
+"verses": 129,
+"contentSha256": "c1c7a995876ea16b0e697ec743ee59b81ceaf1a335ce037292c124a098ee36b6"
+},
+"10": {
+"verses": 109,
+"contentSha256": "734867c0b1310894561c188cf3172ef2e8af22dd8fbd003dfdee6b49862c0d5b"
+},
+"11": {
+"verses": 123,
+"contentSha256": "938b957e7a8a4f5f0d7b7e89aed550f682338bea6dc8df736e375d07b606bf4d"
+},
+"12": {
+"verses": 111,
+"contentSha256": "3599dba29a8c9cb21ec8c33d8c07becc9291f04607de1669ec4c02805519ef3a"
+},
+"13": {
+"verses": 43,
+"contentSha256": "c1c37ab2e9c4a13c59e699f79996f4053875acbe64709bedd2fafe029dde2803"
+},
+"14": {
+"verses": 52,
+"contentSha256": "c56c6a99574bf0c7825865b1dba98964441c4b18237e637478c7473fbce27694"
+},
+"15": {
+"verses": 99,
+"contentSha256": "aa77cdb972ca730b21a3f325700d0de9a4e9452c9b9f5cf7e7a928dc53228554"
+},
+"16": {
+"verses": 128,
+"contentSha256": "a8e634167abc5f242c82a6625c2c2c91c0017fad20159d10d7e79d67e3dceabf"
+},
+"17": {
+"verses": 111,
+"contentSha256": "ccaeada26e5820b52e88941afc2df193204b6970a3644786a2048fbf5445648f"
+},
+"18": {
+"verses": 110,
+"contentSha256": "87eb5fb11f55f3cc9540a0bfdf4074ac674b131ddb80f7448db6ffcb5aeb943f"
+},
+"19": {
+"verses": 98,
+"contentSha256": "56db2a3ccffba1376595bf78d707b7642e8d5b454fef59d19f42e29a8c1600ef"
+},
+"20": {
+"verses": 135,
+"contentSha256": "906f7b60993e07a47b59f94419f3071d4a75e4e698a10d8215ecaa8e9509d811"
+},
+"21": {
+"verses": 112,
+"contentSha256": "942242d6861e51d60217b3794b06ec0663a9c3450c5c5cc8846b203ddac53c65"
+},
+"22": {
+"verses": 78,
+"contentSha256": "68e6fbfe383f6fab59081881a056d612074bca98d5efd885ce4f5e6d0fb77a12"
+},
+"23": {
+"verses": 118,
+"contentSha256": "b2ac079d7cd247e5259f24a524d402a7e6426e09957ca17a58d7921a1e67bc31"
+},
+"24": {
+"verses": 64,
+"contentSha256": "b9d091c2f386e107f9d7961a6ab90aee8facdf54d815bdc2e20255568e98949c"
+},
+"25": {
+"verses": 77,
+"contentSha256": "d0fdd9615e24e62382766a49f4f611d50d185baecb2c78bad0faf1255d6b4841"
+},
+"26": {
+"verses": 227,
+"contentSha256": "00cc212ca7d3c0e404a062330c108b9c253bac6ed24f817244881353a7de3cbd"
+},
+"27": {
+"verses": 93,
+"contentSha256": "c7ab536996948ad3990a5701dbbe55701796bd2f7a5fa02b5805d1bd279f1c07"
+},
+"28": {
+"verses": 88,
+"contentSha256": "1b25ff7c9653711cbd1f84660be7d363e3d62ead15910bffd9dd5edb5a7823c4"
+},
+"29": {
+"verses": 69,
+"contentSha256": "279b3661500fb231adaf7c731f21c7db7b659912fd812f763c0877b33bf622f0"
+},
+"30": {
+"verses": 60,
+"contentSha256": "84b2ab38c35385b35793e3ce34e420d11fd89265488f4b8db47cb915c4a1e663"
+},
+"31": {
+"verses": 34,
+"contentSha256": "217aa350337555a0dbdb5236af98efec29fad40abc347abfaf8699ddf810f564"
+},
+"32": {
+"verses": 30,
+"contentSha256": "5b564163604eded4770b6f0028ba868965d6ea9265bb82af3c093c26ac5d8dba"
+},
+"33": {
+"verses": 73,
+"contentSha256": "e567006b1e680c5f605703c5688b531e3419f23a234fe4ddac771c28646dba19"
+},
+"34": {
+"verses": 54,
+"contentSha256": "6ad1e3ebba8ac909dbecff9ea2b43ee8d5020e24bd65027d7b879ff23ed7f7a4"
+},
+"35": {
+"verses": 45,
+"contentSha256": "cbbe4777003a6a7d6e051ab1e29c1e8b27c2c97455f8bb360f0c467de7c4058f"
+},
+"36": {
+"verses": 83,
+"contentSha256": "57dc2d0a00cc860201ac3ba682c789c36b2189b0aececedde6c827dba6a783f4"
+},
+"37": {
+"verses": 182,
+"contentSha256": "477b8bfd3ee8ef0ade0d879878c94e057ff499855d673200f88687692d0e84ec"
+},
+"38": {
+"verses": 88,
+"contentSha256": "cf9af7fed44743c24b05c2b579d2f517bce720086279d6070cdbf95f248622d6"
+},
+"39": {
+"verses": 75,
+"contentSha256": "cb66c2d440b08a47a2cd1d8feadbc71d04b5de6a0aec79d7d6b2d88bc77aef77"
+},
+"40": {
+"verses": 85,
+"contentSha256": "22500761ed4b11ece011fa7d4fe30b62338e42dec9da3f5add4182753d003d64"
+},
+"41": {
+"verses": 54,
+"contentSha256": "b529f5e15225baf233f9e17dfe5edbb00f4423f37c195f8a72cfe6b3e084b555"
+},
+"42": {
+"verses": 53,
+"contentSha256": "07ac44ef948d0800fc8500f96190158221b5695a49ee33bcd396be4cab62035a"
+},
+"43": {
+"verses": 89,
+"contentSha256": "f42ccb301cb01038f8593a9d585d58cc6b93299cffac338b6bcf212fa9df9d8a"
+},
+"44": {
+"verses": 59,
+"contentSha256": "b66b5fb6c1482deb0e2124e3460681fb72ff4a373ca332f6cb347ca82f52a191"
+},
+"45": {
+"verses": 37,
+"contentSha256": "d084d986889865d6320a87e07a8da779ec017d14830d90038babfad801ef67d4"
+},
+"46": {
+"verses": 35,
+"contentSha256": "a7a86b2c8bd0ba53c13cd05799b5c33a2fb3ddce4e972b938cce95944e35c9d7"
+},
+"47": {
+"verses": 38,
+"contentSha256": "b1b9191e0615df3bccf69f334697860d3651b5883c6a216399f96cc0e455c9b6"
+},
+"48": {
+"verses": 29,
+"contentSha256": "f46b5ffaaab3b7b9d1dc1396be18aae682112d341668591c8702663274bdd0c8"
+},
+"49": {
+"verses": 18,
+"contentSha256": "713f1a109243e2c8ae76613329984097f4057321858923b0b07cd96c4db327b7"
+},
+"50": {
+"verses": 45,
+"contentSha256": "fdc9b2f3e6006fae7f3c177fc6b4912c0aff72bb8c4663c4c28d5039116bc598"
+},
+"51": {
+"verses": 60,
+"contentSha256": "b49662f2235a216e29263ef2b2a78b0255457af6f859276cd12a8492a07919c3"
+},
+"52": {
+"verses": 49,
+"contentSha256": "63a0cb995bb7abf1d732a556d531267bf8f70d891e32d99df8c943c010f0a01d"
+},
+"53": {
+"verses": 62,
+"contentSha256": "dc1b2a9694a9f81bb6659e96f4f005badf1bfd41a54295762b488457578c1599"
+},
+"54": {
+"verses": 55,
+"contentSha256": "0f044d7733a6eccf23c8c3a72345dc916a3118b08f3be88322852df500fe614e"
+},
+"55": {
+"verses": 78,
+"contentSha256": "76db21e87e575bb2eeb8213823f90cfa0c7af59d2cdba84727a706dc3ac9ff3f"
+},
+"56": {
+"verses": 96,
+"contentSha256": "0cac842e2c74bf6d4b7d82e1976be3eae0cd94d3393ad10ffd192ee152b2344c"
+},
+"57": {
+"verses": 29,
+"contentSha256": "c3392ba499164ddefd11e4ee5aa67db1657b70ccc0f77d8bf3d77d6e064f2162"
+},
+"58": {
+"verses": 22,
+"contentSha256": "5efbc6939182f01d43645292689a3cb306e4eb32c5a86a56527f4c45b7d61b6f"
+},
+"59": {
+"verses": 24,
+"contentSha256": "8cde46ece76bba9644ecb7257b9c1b861f85973873899d498fc541852a2f8c39"
+},
+"60": {
+"verses": 13,
+"contentSha256": "fa085272781131309c4085d2223fccdf2972956483c2d171cb138c967bfa912e"
+},
+"61": {
+"verses": 14,
+"contentSha256": "56c930949d6f2480098c8ee93b569aeb7798fdc138647a2343b7e8099a929c63"
+},
+"62": {
+"verses": 11,
+"contentSha256": "5af6411e302484ddb64c03a15bc7e18bd72b9874c91d626b1993fb30a583fd94"
+},
+"63": {
+"verses": 11,
+"contentSha256": "2bd629bbad9d40b968fc1a0fad46995a130073a859ed111ba7d1078623ccda6e"
+},
+"64": {
+"verses": 18,
+"contentSha256": "41284e27c0d50c700d8ad080e25b23587f253c101d775124f5b54379c35d2163"
+},
+"65": {
+"verses": 12,
+"contentSha256": "39827e92626564f027a721b8bc814b049f9926ac86f5ccd5ba317ec4245e3756"
+},
+"66": {
+"verses": 12,
+"contentSha256": "d8b1eddea9b47e8b86d26297ef33fd07087f3d1ed65012e7a05152019ac6151d"
+},
+"67": {
+"verses": 30,
+"contentSha256": "e9e80f5e2337079d5d911040e48aa8e027118863791a7658785b538cf45136b7"
+},
+"68": {
+"verses": 52,
+"contentSha256": "33a46314ce7636c46df71d92512677bff9773745e29cf691e90c61adeb08b656"
+},
+"69": {
+"verses": 52,
+"contentSha256": "360e2657358f2d79d8853d03c34b1c8e5eb6695ee04f4e20d6bb94fad8903cea"
+},
+"70": {
+"verses": 44,
+"contentSha256": "5fb433176810847517450f6f7058d440dfb1a4422786e838ab921d6dc2c28b70"
+},
+"71": {
+"verses": 28,
+"contentSha256": "b5870bc41104dc568e0190d1839d75f7de557d6bdb726442a0e6ee2017b12f40"
+},
+"72": {
+"verses": 28,
+"contentSha256": "f4e5302f15767d53243b042c0b8bbfe3d71236e76fd440d829cfb2fcc2c1d9fb"
+},
+"73": {
+"verses": 20,
+"contentSha256": "9393f6def314f6d847cf3af3be29b35238131ac9638a405b96082853c68c94f0"
+},
+"74": {
+"verses": 56,
+"contentSha256": "0d05e41b66c4b2718328a338728dddfe17b456b4f8bc8344fdbf1b62b603c7e2"
+},
+"75": {
+"verses": 40,
+"contentSha256": "68f0a7f32dff23c61bc109bb2ff440ac0f24d696facda3b90ec082b531f71c69"
+},
+"76": {
+"verses": 31,
+"contentSha256": "9b4bf0cb452bd7abdcfe2d3dca149ae2998ea4ad0b4350175dfd78b40bf68053"
+},
+"77": {
+"verses": 50,
+"contentSha256": "31bcb8d928aa0ee9cdc3787fc99c996c0c296986324b4bb66e72b1c450f732be"
+},
+"78": {
+"verses": 40,
+"contentSha256": "74484510e597b27d78a133d4797d70b0dd4e21ee3b659a7342243b3f55458c31"
+},
+"79": {
+"verses": 46,
+"contentSha256": "08032f744e2413771693b6b51484901d7a62ffbfde298263ebfa3e1639f7688f"
+},
+"80": {
+"verses": 42,
+"contentSha256": "24fcc17a78a2ba85d930de06945d72711318a26ed03b41b6872c3e2f51625e1a"
+},
+"81": {
+"verses": 29,
+"contentSha256": "06a2751dd27213c2d926855fd11597207cbb4075cd13389665b5050e3e569e0e"
+},
+"82": {
+"verses": 19,
+"contentSha256": "d945056648684fc9114dfe8017a873ce5cb180ac2a623e4b86e9a4acc94018ff"
+},
+"83": {
+"verses": 36,
+"contentSha256": "89cce3476ab53d9ac08444297a93d255d3623ed71e65e134c77409b87e3aaf51"
+},
+"84": {
+"verses": 25,
+"contentSha256": "65e2b40a2e05cfe1113de11937e556a8e64a6f4fd20e1204e05e649d90f3ede6"
+},
+"85": {
+"verses": 22,
+"contentSha256": "bf98e486fe0808adff51a512957296efbde45b2a180841911c613517f17b419e"
+},
+"86": {
+"verses": 17,
+"contentSha256": "036769c451ae3bb4ff55d9b9567be3256bbee995afb0be516b0a5997b161415b"
+},
+"87": {
+"verses": 19,
+"contentSha256": "2ee3255c8e71d4d9f4546d36d5b7368d8cbf608c8fa25ab81766b58db484dd69"
+},
+"88": {
+"verses": 26,
+"contentSha256": "2276f5b6b0d6e5a5f610acdfc46baf11d928bb3111264950c161064e856e7dac"
+},
+"89": {
+"verses": 30,
+"contentSha256": "3ab344a8499f44c76dd0fe1e78c8844f56012e1d281fc78e8434706525ee6502"
+},
+"90": {
+"verses": 20,
+"contentSha256": "98d3d74c6779fc92f15c9922b287834dac7b2e887d5886f9ae2bd1ff1bbbd983"
+},
+"91": {
+"verses": 15,
+"contentSha256": "bdd825b016c6679865e525c781f105fdbf6da73eb343f9700eafef3377706fca"
+},
+"92": {
+"verses": 21,
+"contentSha256": "ebf6822aa5b95414fac63d188c4acd0f985e8187a535fe446c6e9098aad3a4de"
+},
+"93": {
+"verses": 11,
+"contentSha256": "f1d15245225a2d97e4b61916c79811b4a5a5624a103e35df44672ee3ee4ee0d8"
+},
+"94": {
+"verses": 8,
+"contentSha256": "54d3dc7399a374204dfe6e12c6177df0afe8f5476d6abbdeb775105bc53df7f6"
+},
+"95": {
+"verses": 8,
+"contentSha256": "6c4ed9e6bd427712e0f4acc1c74f95938e5c9b5a29f5ce4b9fd17f06dc0102df"
+},
+"96": {
+"verses": 19,
+"contentSha256": "14cd43ee9ef2c5e88339089b2fb98adbf98c46bd3d661a0ff0869a588d0242f7"
+},
+"97": {
+"verses": 5,
+"contentSha256": "84bce1efa4c95871c1c6e559ce57cdb8281f8c8ccf0620bac1e7facf3ba958a0"
+},
+"98": {
+"verses": 8,
+"contentSha256": "4982c6b571a077009d8db2e97db7d511ed816a2b499fa153696b3612050ff8f1"
+},
+"99": {
+"verses": 8,
+"contentSha256": "b0d52c7692ea6d75aee62a6a1e376b0b08c2636fa78604ca44f429f6da12ccdd"
+},
+"100": {
+"verses": 11,
+"contentSha256": "62fde06fb7f9e2ec74df7aff94b79f33b713e5d0e332b79fe5c39e874a6f3de4"
+},
+"101": {
+"verses": 11,
+"contentSha256": "42e9afe60c83863e545caa7d89ce3c59e2e0f251c16d267f24e43d4dafda0624"
+},
+"102": {
+"verses": 8,
+"contentSha256": "b4193e3fbdc91f016e920cba0a8bbb52a61136f67eb5a93a917f1ecc4f4f6431"
+},
+"103": {
+"verses": 3,
+"contentSha256": "c50148791bc2d5ec4ab997282c8f2e7376cf2e286fb1827b8eb587c9571eb69e"
+},
+"104": {
+"verses": 9,
+"contentSha256": "a4c362ad664d34a3c07af5572eea164cf58869d242dcaa85c796386b8ee5ce21"
+},
+"105": {
+"verses": 5,
+"contentSha256": "ff20d1171001151cc32e507ca722470da26840f171041e8f5c609cafc923b1d0"
+},
+"106": {
+"verses": 4,
+"contentSha256": "9c0793e9b000d8d7698e18057a04f219043fdeed5c58fb86c70a87efe0c546c3"
+},
+"107": {
+"verses": 7,
+"contentSha256": "1d2a3f9201a4821ae29a0c153d392c59dab4125e3eb1269456b7a93124405364"
+},
+"108": {
+"verses": 3,
+"contentSha256": "03e8af532d5dbe01bc46524da24d9cd52f59db662abe737931ec229c8db976be"
+},
+"109": {
+"verses": 6,
+"contentSha256": "028db4590f340f9e6582a9cc836d1b53d848cba8459c68d8355f93de9f1493d7"
+},
+"110": {
+"verses": 3,
+"contentSha256": "ec3349e86fdeda13fe21adae4514f1c6e62dc6514c86f305d43244fec17c0381"
+},
+"111": {
+"verses": 5,
+"contentSha256": "0e16ee645dff5d8cea9b87b3ec3bf01ff0222acc63de421adec1395781860b44"
+},
+"112": {
+"verses": 4,
+"contentSha256": "9643959f05f2ddf25d9acf0323f2ffe185ca9267973d7dbfbc18914e7c28ef9a"
+},
+"113": {
+"verses": 5,
+"contentSha256": "3603fc3bb81b25c85e466451d363a1e5ced51669494941d9059824f1b9179e00"
+},
+"114": {
+"verses": 6,
+"contentSha256": "12f128ad54ac7e9b2bd5307269aeed2b515115e017d7f40c4ec40d925b1c52cc"
+}
+}
+}

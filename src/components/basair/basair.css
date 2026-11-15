@@ -888,3 +888,252 @@ html[data-look="night"] .dithar-saadi-noteref {
   font: 600 12px var(--font-body);
   color: #9b2c2c;
 }
+
+/* ---- two Tafsirs: the choice, each book's name in a gold rule, al-Muyassar as a gloss (tafsirBooks.tsx) ----
+   No boxes: the books are told apart by their names, the rules and the gloss's measure. */
+.dithar-tafsir-modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  margin-block: -6px -4px;
+}
+/* A label, not a choice: smaller, regular weight, with its colon. */
+.dithar-tafsir-modes-label {
+  padding-inline-end: 6px;
+  font: 400 0.75rem/1 var(--font-body);
+  color: var(--color-text-muted);
+}
+.dithar-tafsir-modes button {
+  min-width: 56px;
+  min-height: 44px;
+  padding-inline: 10px;
+  font: 700 0.9375rem/1 var(--font-body);
+  color: var(--color-text-muted);
+  text-decoration: underline transparent;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 9px;
+  border-radius: 10px;
+}
+.dithar-tafsir-modes button[aria-checked="true"] {
+  color: var(--color-text-primary);
+  text-decoration-color: var(--look-accent-on-card, var(--color-gold));
+}
+.dithar-tafsir-modes button:focus-visible {
+  outline: 2px solid var(--look-accent-on-card, var(--color-gold));
+  outline-offset: -2px;
+}
+.dithar-tafsir-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dithar-tafsir-section + .dithar-tafsir-section {
+  margin-top: 10px;
+}
+.dithar-tafsir-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.dithar-tafsir-section-rule {
+  flex: 1 1 12px;
+  min-width: 12px;
+  height: 1px;
+  background: var(--look-accent-on-card, var(--color-gold));
+  opacity: 0.7;
+}
+.dithar-tafsir-section-name {
+  flex: 0 1 auto;
+  font: 700 1.08rem/1.5 var(--font-display);
+  color: var(--color-text-primary);
+  text-align: center;
+}
+.dithar-tafsir-actions {
+  display: flex;
+  flex-shrink: 0;
+  margin-inline-start: -4px;
+}
+.dithar-tafsir-actions button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--color-text-muted);
+}
+.dithar-tafsir-actions button[data-copy-state="copied"] {
+  color: var(--color-text-primary);
+}
+.dithar-tafsir-actions button:focus-visible {
+  outline: 2px solid var(--look-accent-on-card, var(--color-gold));
+  outline-offset: -2px;
+}
+.dithar-tafsir-section-end {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -10px;
+}
+.dithar-muyassar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* With al-Sa'di after it: a gloss — a narrower measure, one step smaller, still a reading size. */
+.dithar-muyassar-gloss {
+  padding-inline: 6%;
+}
+.dithar-muyassar-gloss .dithar-tafsir-text {
+  font-size: 1.12rem;
+}
+/* The Qur'an it quotes, in the Complex's font: at the text's own colour, as its thin strokes need full contrast. */
+.dithar-muyassar-quran {
+  color: inherit;
+  font-size: 1.05em;
+}
+.dithar-nowrap {
+  white-space: nowrap;
+}
+/* The choice of book to share, with both shown. */
+.dithar-share-which-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.dithar-share-which-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(18, 33, 63, 0.35);
+}
+.dithar-share-which {
+  position: relative;
+  width: 100%;
+  max-width: 34rem;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  border-radius: 20px 20px 0 0;
+  border-top: 1.5px solid var(--look-accent-on-card, var(--color-gold));
+}
+.dithar-share-which-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+.dithar-share-which-top p {
+  font: 700 0.9375rem/1.4 var(--font-body);
+}
+.dithar-share-which-top button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--color-text-muted);
+}
+.dithar-share-which-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding-inline: 14px;
+  margin-top: 8px;
+  border-radius: 14px;
+  font: 700 1.05rem/1.4 var(--font-display);
+  box-shadow: inset 0 0 0 1px var(--color-gold-soft);
+}
+.dithar-share-which-option svg {
+  color: var(--look-accent-on-card, var(--color-gold));
+}
+/* The booklet's choice of Tafsir: a chip in its bar, its three choices under it. */
+.dithar-booklet-modes {
+  position: relative;
+}
+/* A 44px touch target; the pill drawn inside it. */
+.dithar-booklet-bar .dithar-booklet-mode-chip {
+  width: auto;
+  min-width: 44px;
+  border-radius: 8px;
+}
+.dithar-booklet-mode-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding-inline: 10px;
+  border-radius: 15px;
+  font: 700 13px/1 var(--font-body);
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--booklet-rule);
+}
+.dithar-booklet-mode-chip svg {
+  color: var(--booklet-gold);
+}
+.dithar-booklet-mode-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  inset-inline-start: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--booklet-paper);
+  border: 1px solid #d9c9a3;
+  border-radius: 10px;
+  box-shadow: 0 8px 22px rgba(18, 33, 63, 0.18);
+}
+.dithar-booklet-bar .dithar-booklet-mode-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  height: 46px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  font: 700 15px/1 var(--font-display);
+  text-align: start;
+}
+.dithar-booklet-mode-menu button[aria-checked="true"] {
+  background: rgba(176, 138, 69, 0.12);
+}
+.dithar-booklet-mode-menu svg {
+  color: var(--booklet-gold);
+}
+/* With the chip in the bar, the folio gives it room. */
+.dithar-booklet-bar .dithar-booklet-folio {
+  min-width: 64px;
+}
+/* Each book in the booklet: its name on a rule, then its text and its own source. */
+.dithar-booklet-book {
+  margin: 4px 0 8px;
+  font: 700 15px/1.6 var(--font-display);
+  color: var(--booklet-gold);
+  text-align: center;
+  break-after: avoid;
+}
+.dithar-booklet-book::before,
+.dithar-booklet-book::after {
+  content: "";
+  display: inline-block;
+  width: 22%;
+  height: 1px;
+  margin-inline: 10px;
+  vertical-align: middle;
+  background: var(--booklet-rule);
+}
+.dithar-booklet-muyassar-quran {
+  color: var(--booklet-quote);
+}
+.dithar-booklet-text .dithar-muyassar-quran {
+  color: var(--booklet-quote);
+}

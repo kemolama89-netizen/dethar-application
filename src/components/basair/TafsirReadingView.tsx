@@ -9,7 +9,12 @@ import { arabicDigits, surahMeta, SURAH_META } from "../../lib/quranMeta";
 import { getSaadiVerse, neighbourVerse } from "../../lib/saadiTafsir";
 import type { SaadiParagraph, SaadiVerse } from "../../lib/saadiTafsir";
 import { loadKfgqpcText, whenKfgqpcFontReady } from "../../lib/kfgqpcText";
-import { saadiTextForCard, saadiTextForSharing, tafsirShareContent } from "../../lib/tafsirShare";
+import { getMuyassarVerse } from "../../lib/muyassarTafsir";
+import type { MuyassarVerse } from "../../lib/muyassarTafsir";
+import { showsMuyassar, showsSaadi, useTafsirMode } from "../../lib/tafsirMode";
+import { MuyassarRuns, ShareWhich, TafsirActions, TafsirModeRow, TafsirSectionHead } from "./tafsirBooks";
+import { bookAuthor, bookColophon, bookName, bookShareContent, copyBook } from "../../lib/tafsirBooks";
+import type { TafsirBook } from "../../lib/tafsirBooks";
 import type { ShareableContent, ShareOutcome } from "../../lib/shareContent";
 import { ShareMenu } from "../ShareMenu";
 import { quranJourneyLabels } from "../../data/quranJourneyLabels";
@@ -276,6 +281,72 @@ function SaadiPassage({ surah, ayah, onLoaded }: { surah: number; ayah: number; 
         </p>
       </footer>
     </>
+  );
+}
+
+/**
+ * al-Tafsir al-Muyassar on one verse, from lib/muyassarTafsir.ts: the Complex's own words, with the
+ * Qur'an it quotes in the Complex's font, and verses it explains together said to be together.
+ * [gloss]: set as a gloss under the verse (a narrower measure) when al-Sa'di follows as the body.
+ */
+function MuyassarPassage({ surah, ayah, kfgqpc, gloss, onLoaded }: { surah: number; ayah: number; kfgqpc: boolean; gloss: boolean; onLoaded: () => void }) {
+  const { language } = useLanguage();
+  const t = basairLabels[language];
+  const digits = (n: number) => (language === "ar" ? arabicDigits(n) : String(n));
+  const [state, setState] = useState<{ key: string; result: MuyassarVerse } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const key = `${surah}:${ayah}`;
+  useEffect(() => {
+    let live = true;
+    void getMuyassarVerse(surah, ayah).then((result) => {
+      if (live) setState({ key, result });
+    });
+    return () => {
+      live = false;
+    };
+  }, [surah, ayah, key, attempt]);
+  const result = state?.key === key ? state.result : null;
+  useLayoutEffect(() => {
+    if (result) onLoaded();
+  }, [result, onLoaded]);
+  if (!result) return <p className="dithar-tafsir-status">{t.loading}</p>;
+  if (result.status !== "found") {
+    return (
+      <div className="dithar-tafsir-notice" role="status" data-tafsir-none={result.status} data-muyassar-none="">
+        <p>{result.status === "invalid" ? t.noInvalid : t.loadFailed}</p>
+        {result.status === "load-failed" && (
+          <button type="button" className="dithar-tafsir-retry" onClick={() => setAttempt((n) => n + 1)}>
+            {t.retry}
+          </button>
+        )}
+      </div>
+    );
+  }
+  const { parsed, together } = result;
+  return (
+    <div className={`dithar-muyassar${gloss ? " dithar-muyassar-gloss" : ""}`} data-muyassar-passage={key}>
+      {together.length > 0 && (
+        <div className="dithar-tafsir-notice" role="status" data-muyassar-together={together.join(",")}>
+          <p>{t.muyassarTogether(digits(together[0]), digits(together[together.length - 1]))}</p>
+        </div>
+      )}
+      <article dir="rtl" lang="ar" className="dithar-tafsir-text">
+        <p data-tafsir-paragraph="">
+          <MuyassarRuns runs={parsed.runs} kfgqpc={kfgqpc} />
+        </p>
+      </article>
+      <footer className="dithar-tafsir-source" data-tafsir-source="muyassar">
+        <p>
+          <b>{t.sourceTitle}:</b> {t.muyassarBook}. {t.muyassarPublisher}.
+        </p>
+        <p>
+          {t.muyassarLicense}{" "}
+          <a href="https://cms.itqan.dev/gallery/asset/144" target="_blank" rel="noreferrer" dir="ltr">
+            cms.itqan.dev
+          </a>
+        </p>
+      </footer>
+    </div>
   );
 }
 
@@ -569,43 +640,46 @@ export function VerseTafsirView({
   const moved = useRef(false);
   // Sharing the open verse with its Tafsir (lib/tafsirShare.ts), through the app's share sheet.
   // [pages]: 0 = one card (short, medium); else a long Tafsir, shared as that many pages (PDF or images).
-  const [share, setShare] = useState<{ key: string; content: ShareableContent; pages: number } | null>(null);
+  // Each share is one book's Tafsir, named, with its own source (components/basair/tafsirBooks.tsx).
+  const [share, setShare] = useState<{ key: string; book: TafsirBook; content: ShareableContent; pages: number } | null>(null);
   const sharing = useRef(false);
   const shareTitle = `${t.surah(surahName)} · ${t.ayah(digits(at.ayah))}`;
-  const onShare = async () => {
+  // Which Tafsir is shown under the verse: al-Sa'di (the default), al-Muyassar, or both (lib/tafsirMode.ts).
+  const [mode, setMode] = useTafsirMode();
+  const [choosingShare, setChoosingShare] = useState(false);
+  const onShare = async (book: TafsirBook) => {
     if (sharing.current) return;
     sharing.current = true;
     const target = at;
     try {
       // The verse as the Mushaf shares it (Tanzil's marked text), loaded only now: it's a large chunk.
-      const [{ markedVerseForSharing }, tafsir] = await Promise.all([import("../../lib/quranShareText"), getSaadiVerse(target.surah, target.ayah)]);
-      const verse = markedVerseForSharing(target.surah, target.ayah);
-      if (!verse || tafsir.status !== "found") return;
-      const content = tafsirShareContent(
-        { ...target, text: verse },
-        saadiTextForSharing(tafsir.parsed),
-        { kind: t.shareKind, reference: shareTitle, tafsirLabel: t.tafsirLabel, source: `${t.saadiBook} — ${t.saadiAuthor}` },
-        saadiTextForCard(tafsir.parsed, target.ayah),
-      );
+      const content = await bookShareContent(book, target.surah, target.ayah, t, shareTitle);
+      if (!content) return;
       // Long or not, decided by the card's own layout at its normal size (lib/shareImageTafsir.ts).
-      const pages = await import("../../lib/shareImage").then((m) => m.tafsirSharePages(withColophon(content), language)).catch(() => 0);
-      setShare({ key: `${target.surah}:${target.ayah}`, content, pages });
+      const pages = await import("../../lib/shareImage").then((m) => m.tafsirSharePages(withColophon(content, book), language)).catch(() => 0);
+      setShare({ key: `${target.surah}:${target.ayah}`, book, content, pages });
     } finally {
       sharing.current = false;
     }
   };
+  /** The header's share: the Tafsir shown, or — with both shown — a choice of which. */
+  const onHeaderShare = () => {
+    if (mode === "both") setChoosingShare(true);
+    else void onShare(mode);
+  };
+  const onCopy = (book: TafsirBook) => copyBook(book, at.surah, at.ayah, t, shareTitle, language);
 
   /** A long Tafsir's pages end with the full colophon: the book and author, then the edition, publisher and licence. */
-  const withColophon = (content: ShareableContent): ShareableContent => ({
+  const withColophon = (content: ShareableContent, book: TafsirBook): ShareableContent => ({
     ...content,
-    sections: content.sections?.map((section) => ({ ...section, note: `${t.saadiEdition}. ${t.saadiPublisher}. ${t.saadiLicense}` })),
+    sections: content.sections?.map((section) => ({ ...section, note: bookColophon(t, book) })),
   });
 
   /** A long Tafsir's pages (the card, continued), shared as one PDF or as the images, in order. */
-  const shareLongTafsir = async (content: ShareableContent, as: "pdf" | "images"): Promise<ShareOutcome> => {
+  const shareLongTafsir = async (content: ShareableContent, book: TafsirBook, as: "pdf" | "images"): Promise<ShareOutcome> => {
     try {
       const [images, pdf, sharing] = await Promise.all([import("../../lib/shareImage"), import("../../lib/pdfFromJpegs"), import("../../lib/shareContent")]);
-      const drawn = await images.renderTafsirPages(withColophon(content), language, {
+      const drawn = await images.renderTafsirPages(withColophon(content, book), language, {
         continued: t.shareContinued(shareTitle),
         verseContinued: `${shareTitle} · ${t.bookletVerseContinued}`,
         reference: shareTitle,
@@ -613,13 +687,13 @@ export function VerseTafsirView({
         folio: (n, total) => t.bookletPageOf(digits(n), digits(total)),
       });
       const count = drawn.images.length;
-      const caption = t.bookletCaption(shareTitle, t.bookletPages(count, digits(count)));
-      const title = `${t.tafsirLabel} · ${shareTitle}`;
-      const base = `dithar-tafsir-${at.surah}-${at.ayah}`;
+      const caption = book === "saadi" ? t.bookletCaption(shareTitle, t.bookletPages(count, digits(count))) : t.bookletCaptionFor(shareTitle, bookName(t, book), t.bookletPages(count, digits(count)));
+      const title = `${bookName(t, book)} · ${shareTitle}`;
+      const base = book === "saadi" ? `dithar-tafsir-${at.surah}-${at.ayah}` : `dithar-tafsir-muyassar-${at.surah}-${at.ayah}`;
       if (as === "images") return await sharing.shareImageSet(drawn.images, title, base, caption);
       const file = pdf.pdfFromJpegs(
         drawn.images.map((d) => ({ jpeg: pdf.dataUrlBytes(d), width: drawn.width, height: drawn.height })),
-        { title, author: t.saadiAuthor },
+        { title, author: bookAuthor(t, book) },
       );
       return await sharing.shareDocument(pdf.pdfDataUrl(file), `${base}.pdf`, title, caption);
     } catch {
@@ -780,7 +854,7 @@ export function VerseTafsirView({
             )}
           </button>
         )}
-        <button type="button" onClick={() => void onShare()} className="dithar-opening-back" aria-label={`${t.shareVerse}: ${shareTitle}`} data-tafsir-share="">
+        <button type="button" onClick={onHeaderShare} className="dithar-opening-back" aria-label={`${t.shareVerse}: ${shareTitle}`} data-tafsir-share="">
           <Share2 size={20} aria-hidden="true" />
         </button>
       </header>
@@ -795,12 +869,38 @@ export function VerseTafsirView({
             )}
             {text && <SurahRun surah={at.surah} verses={before} kfgqpc={text.kfgqpc} onOpen={onOpenVerse} />}
             {text && current && (
-              <section ref={opening} tabIndex={-1} className="dithar-opening" aria-label={t.selectedVerse} data-verse-tafsir={key} data-tafsir-source-name="itqan-saadi">
+              <section
+                ref={opening}
+                tabIndex={-1}
+                className="dithar-opening"
+                aria-label={t.selectedVerse}
+                data-verse-tafsir={key}
+                data-tafsir-source-name={mode === "saadi" ? "itqan-saadi" : mode === "muyassar" ? "kfgqpc-muyassar" : "itqan-saadi kfgqpc-muyassar"}
+                data-tafsir-mode={mode}
+              >
                 <h2 className="sr-only">{`${t.surah(language === "en" ? (meta?.nameTranslit ?? "") : (meta?.nameAr ?? ""))} · ${t.ayah(digits(at.ayah))}`}</h2>
                 <p ref={verseLine} dir="rtl" lang="ar" data-tafsir-verse="" className={`dithar-opening-run${text.kfgqpc ? " dithar-kfgqpc" : ""}`}>
                   <VerseWords verse={current} />
                 </p>
-                <SaadiPassage surah={at.surah} ayah={at.ayah} onLoaded={reachOpening} />
+                <TafsirModeRow mode={mode} onChange={setMode} />
+                {/* Both: al-Muyassar first, as a gloss under the verse (it is short), then al-Sa'di as the body. */}
+                {showsMuyassar(mode) && (
+                  <div className="dithar-tafsir-section" data-tafsir-section="muyassar">
+                    <TafsirSectionHead book="muyassar" onShare={() => void onShare("muyassar")} onCopy={() => onCopy("muyassar")} />
+                    <MuyassarPassage surah={at.surah} ayah={at.ayah} kfgqpc={text.kfgqpc} gloss={mode === "both"} onLoaded={reachOpening} />
+                  </div>
+                )}
+                {mode === "saadi" && <SaadiPassage surah={at.surah} ayah={at.ayah} onLoaded={reachOpening} />}
+                {mode === "both" && showsSaadi(mode) && (
+                  <div className="dithar-tafsir-section" data-tafsir-section="saadi">
+                    <TafsirSectionHead book="saadi" onShare={() => void onShare("saadi")} onCopy={() => onCopy("saadi")} />
+                    <SaadiPassage surah={at.surah} ayah={at.ayah} onLoaded={reachOpening} />
+                    {/* Its copy and share again at its end, by its source: its head is screens away by now. */}
+                    <div className="dithar-tafsir-section-end">
+                      <TafsirActions book="saadi" onShare={() => void onShare("saadi")} onCopy={() => onCopy("saadi")} />
+                    </div>
+                  </div>
+                )}
               </section>
             )}
             {text && <SurahRun surah={at.surah} verses={after} kfgqpc={text.kfgqpc} onOpen={onOpenVerse} />}
@@ -815,10 +915,19 @@ export function VerseTafsirView({
           onClose={() => setShare(null)}
           {...(share.pages > 0
             ? {
-                document: { label: t.sharePdf(t.bookletPages(share.pages, digits(share.pages))), preparing: t.sharePreparingPdf, run: () => shareLongTafsir(share.content, "pdf") },
-                imageSet: { label: t.sharePageImages, preparing: t.bookletSharing, run: () => shareLongTafsir(share.content, "images") },
+                document: { label: t.sharePdf(t.bookletPages(share.pages, digits(share.pages))), preparing: t.sharePreparingPdf, run: () => shareLongTafsir(share.content, share.book, "pdf") },
+                imageSet: { label: t.sharePageImages, preparing: t.bookletSharing, run: () => shareLongTafsir(share.content, share.book, "images") },
               }
             : {})}
+        />
+      )}
+      {choosingShare && (
+        <ShareWhich
+          onClose={() => setChoosingShare(false)}
+          onChoose={(book) => {
+            setChoosingShare(false);
+            void onShare(book);
+          }}
         />
       )}
       {daily && leafOpen && <DailyLeaf daily={daily} onClose={closeLeaf} onLoaded={onLeafLoaded} onContext={openDailyInContext} onPastDays={pastEntries.length > 0 ? () => setPastOpen(true) : undefined} />}

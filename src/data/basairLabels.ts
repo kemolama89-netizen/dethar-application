@@ -1,5 +1,6 @@
 // Interface text for Basa'ir and «عرض التفسير». Interface wording only: every
-// word of Tafsir comes from src/data/tafsir/saadi-itqan, through lib/saadiTafsir.ts.
+// word of Tafsir comes from src/data/tafsir/saadi-itqan (lib/saadiTafsir.ts) or
+// src/data/tafsir/muyassar-kfgqpc (lib/muyassarTafsir.ts).
 export const basairLabels = {
   ar: {
     name: "بصائر",
@@ -60,6 +61,26 @@ export const basairLabels = {
     shareVerse: "مشاركة الآية مع تفسيرها",
     shareKind: "آية مع تفسيرها",
     tafsirLabel: "تفسير السعدي",
+    // al-Tafsir al-Muyassar (lib/muyassarTafsir.ts) and the choice of Tafsir (lib/tafsirMode.ts).
+    muyassarLabel: "التفسير الميسّر",
+    muyassarShort: "الميسّر",
+    saadiShort: "السعدي",
+    bothShort: "كلاهما",
+    muyassarBook: "التفسير الميسّر",
+    muyassarPublisher: "مجمع الملك فهد لطباعة المصحف الشريف، عبر إتقان",
+    muyassarLicense: "الترخيص: CC BY-NC-ND. يُعرض النص كما هو دون أي تعديل.",
+    muyassarTogether: (from: string, to: string) => `يفسّر هذا الموضع الآيتين ${from} و${to} معًا.`,
+    bookletTitleMuyassar: "التفسير الميسّر",
+    bookletTitleBoth: "السعدي والميسّر",
+    bookletLabelFor: (title: string, ref: string) => `كتيّب ${title}: ${ref}`,
+    bookletCaptionFor: (ref: string, title: string, pages: string) => `${ref} — ${title} (${pages}) — من تطبيق دِثار`,
+    chooseTafsir: "اختر التفسير",
+    tafsirChoice: "التفسير:",
+    copyTafsir: (name: string) => `نسخ ${name}`,
+    shareTafsir: (name: string) => `مشاركة ${name}`,
+    copied: "تم النسخ",
+    copyFailed: "تعذّر النسخ",
+    shareWhich: "أيّ التفسيرين تشارك؟",
   },
   en: {
     name: "Basa'ir",
@@ -120,5 +141,24 @@ export const basairLabels = {
     shareVerse: "Share verse with Tafsir",
     shareKind: "A verse with its Tafsir",
     tafsirLabel: "Tafsir al-Sa'di",
+    muyassarLabel: "al-Tafsir al-Muyassar",
+    muyassarShort: "al-Muyassar",
+    saadiShort: "al-Sa'di",
+    bothShort: "Both",
+    muyassarBook: "al-Tafsir al-Muyassar",
+    muyassarPublisher: "King Fahd Glorious Qur'an Printing Complex, via Itqan",
+    muyassarLicense: "Licence: CC BY-NC-ND. The text is shown as it is, unchanged.",
+    muyassarTogether: (from: string, to: string) => `This passage explains verses ${from} and ${to} together.`,
+    bookletTitleMuyassar: "al-Tafsir al-Muyassar",
+    bookletTitleBoth: "al-Sa'di and al-Muyassar",
+    bookletLabelFor: (title: string, ref: string) => `${title} booklet: ${ref}`,
+    bookletCaptionFor: (ref: string, title: string, pages: string) => `${ref} — ${title} (${pages}) — from the DITHAR app`,
+    chooseTafsir: "Choose the Tafsir",
+    tafsirChoice: "Tafsir:",
+    copyTafsir: (name: string) => `Copy ${name}`,
+    shareTafsir: (name: string) => `Share ${name}`,
+    copied: "Copied",
+    copyFailed: "Couldn't copy",
+    shareWhich: "Which Tafsir to share?",
   },
 } as const;

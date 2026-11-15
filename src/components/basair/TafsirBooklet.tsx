@@ -12,8 +12,14 @@ import { BOOKLET_EDGE, VERSE_EXCERPT_SHARE, pageOfText, sharedPageHeight, verseN
 import { paintBookletPage } from "../../lib/bookletImage";
 import { shareImageSet } from "../../lib/shareContent";
 import type { ShareableContent, ShareOutcome } from "../../lib/shareContent";
-import { paragraphsUnderVerse, saadiTextForSharing, tafsirShareContent } from "../../lib/tafsirShare";
+import { paragraphsUnderVerse } from "../../lib/tafsirShare";
+import { getMuyassarVerse } from "../../lib/muyassarTafsir";
+import type { MuyassarVerse } from "../../lib/muyassarTafsir";
+import { showsMuyassar, showsSaadi, useTafsirMode } from "../../lib/tafsirMode";
 import { ShareMenu } from "../ShareMenu";
+import { BookletModeChip, MuyassarRuns, ShareWhich } from "./tafsirBooks";
+import { bookShareContent } from "../../lib/tafsirBooks";
+import type { TafsirBook } from "../../lib/tafsirBooks";
 import { NoteText, VerseWords, useSurahText } from "./TafsirReadingView";
 import "../quran/kfgqpc-font.css";
 import "./basair.css";
@@ -130,17 +136,31 @@ export function TafsirBooklet({
   const meta = surahMeta(surah);
   const reference = `${language === "en" ? `Surah ${meta?.nameTranslit ?? ""}` : `سورة ${meta?.nameAr ?? ""}`} · ${language === "en" ? "Verse" : "الآية"} ${digits(ayah)}`;
 
+  // Which Tafsir flows in the booklet: al-Sa'di (the default), al-Muyassar, or both (lib/tafsirMode.ts).
+  const [mode, setMode] = useTafsirMode();
+  const wantSaadi = showsSaadi(mode);
+  const wantMuyassar = showsMuyassar(mode);
   const [result, setResult] = useState<{ key: string; value: SaadiVerse } | null>(null);
+  const [muyassarResult, setMuyassarResult] = useState<{ key: string; value: MuyassarVerse } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const key = `${surah}:${ayah}`;
   useEffect(() => {
     let live = true;
-    void getSaadiVerse(surah, ayah).then((value) => live && setResult({ key, value }));
+    if (wantSaadi) void getSaadiVerse(surah, ayah).then((value) => live && setResult({ key, value }));
+    if (wantMuyassar) void getMuyassarVerse(surah, ayah).then((value) => live && setMuyassarResult({ key, value }));
     return () => {
       live = false;
     };
-  }, [surah, ayah, key, attempt]);
-  const saadi = result?.key === key ? result.value : null;
+  }, [surah, ayah, key, attempt, wantSaadi, wantMuyassar]);
+  const saadiLoaded = result?.key === key ? result.value : null;
+  const muyassarLoaded = muyassarResult?.key === key ? muyassarResult.value : null;
+  const saadi = wantSaadi ? saadiLoaded : null;
+  const muyassar = wantMuyassar ? muyassarLoaded : null;
+  /** Every book asked for has answered; [failed] is the first that couldn't be had. */
+  const loaded = (!wantSaadi || !!saadiLoaded) && (!wantMuyassar || !!muyassarLoaded);
+  const failed = (saadi && saadi.status !== "found" ? saadi : null) ?? (muyassar && muyassar.status !== "found" ? muyassar : null);
+  const found = loaded && !failed;
+  const bookletTitle = mode === "saadi" ? t.bookletTitle : mode === "muyassar" ? t.bookletTitleMuyassar : t.bookletTitleBoth;
 
   // ---- pages: the columns of one flowing text ------------------------------------------
   const sheet = useRef<HTMLElement>(null);
@@ -148,6 +168,10 @@ export function TafsirBooklet({
   const flow = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLSpanElement>(null);
   const verseRef = useRef<HTMLDivElement>(null);
+  /** al-Sa'di's name in the flow, with both shown: the running head names the book on each page. */
+  const saadiStartRef = useRef<HTMLParagraphElement>(null);
+  /** The page al-Sa'di begins on, with both shown (al-Muyassar comes first). */
+  const [saadiPage, setSaadiPage] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [pages, setPages] = useState(1);
   const [page, setPage] = useState(0);
@@ -185,7 +209,7 @@ export function TafsirBooklet({
     };
   }, []);
 
-  const ready = !!saadi && !!text && size.w > 0;
+  const ready = found && !!text && size.w > 0;
   // A verse that alone would fill more than a page and a half opens with an excerpt (whole words, marked).
   useLayoutEffect(() => {
     const el = verseRef.current;
@@ -214,13 +238,16 @@ export function TafsirBooklet({
     if (!ready || !end || !win || !layout) return;
     const last = layout.pages - 1;
     setPages(layout.pages);
+    const start = saadiStartRef.current?.getBoundingClientRect();
+    const first = flow.current?.getBoundingClientRect().right;
+    setSaadiPage(start && first !== undefined ? pageOfText(start.right, first, step, true) : 0);
     setVersePages((v) => (v[0] === layout.versePages[0] && v[1] === layout.versePages[1] ? v : layout.versePages));
     // Pages break only where a page is full: no lines are carried to fill the last page (that would
     // end the page before it early, and could add a page).
     setPage((p) => Math.min(p, last));
     // Content-aware height: a Tafsir that fits one page takes only its own height (measured once per
     // content, at the full room); a longer one keeps all the room beside the verse.
-    const contentKey = `${key}:${excerpt ?? ""}:${size.w}:${fontsReady ? "f" : ""}`;
+    const contentKey = `${key}:${mode}:${excerpt ?? ""}:${size.w}:${fontsReady ? "f" : ""}`;
     if (!exporting && fit?.key !== contentKey && sheet.current) {
       if (last > 0) setFit({ key: contentKey, height: 0 });
       else {
@@ -231,7 +258,7 @@ export function TafsirBooklet({
         setFit({ key: contentKey, height: height < sheet.current.offsetHeight - 16 ? height : 0 });
       }
     }
-  }, [ready, fontsReady, excerpt, exporting, size, step, saadi, fit, key]);
+  }, [ready, fontsReady, excerpt, exporting, size, step, saadi, muyassar, mode, fit, key]);
 
   // Once the browser has laid the columns out at the current size (a frame after any change), count
   // the pages again from where the text really ends; and if a compact booklet turned out too short
@@ -248,9 +275,22 @@ export function TafsirBooklet({
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, exporting, size, step, fit, excerpt, fontsReady, saadi]);
+  }, [ready, exporting, size, step, fit, excerpt, fontsReady, saadi, muyassar, mode]);
 
   const go = (to: number) => setPage(Math.max(0, Math.min(pages - 1, to)));
+  /** Another choice of Tafsir starts again from the first page, the verse's; the count follows the new text. */
+  const chooseMode = (next: typeof mode) => {
+    if (next === mode) return;
+    setPage(0);
+    setMode(next);
+  };
+  /** The book on this page, for the running head: with both shown, the one flowing here (both where al-Sa'di begins mid-page). */
+  const runningTitle = (p: number) => {
+    if (mode !== "both") return bookletTitle;
+    if (p < saadiPage) return t.bookletTitleMuyassar;
+    if (p > saadiPage) return t.bookletTitle;
+    return t.bookletTitleBoth;
+  };
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   // ---- sharing (the share menu: the pages as images, or the complete text) --------------
@@ -291,7 +331,7 @@ export function TafsirBooklet({
         const folio = `${t.bookletPageOf(digits(p + 1), digits(count))} · ${t.bookletBrand}`;
         images.push(
           paintBookletPage(layout, p, {
-            title: t.bookletTitle,
+            title: runningTitle(p),
             reference: p > verseFirst && p <= verseLast ? `${reference} · ${t.bookletVerseContinued}` : reference,
             footer: p >= verseFirst && p < verseLast ? `${t.bookletContinues} · ${folio}` : folio,
           }),
@@ -299,7 +339,8 @@ export function TafsirBooklet({
         // Let the screen breathe between pages on a long booklet.
         await new Promise((r) => setTimeout(r, 0));
       }
-      return await shareImageSet(images, `${t.bookletTitle} · ${reference}`, `dithar-tafsir-${surah}-${ayah}`, t.bookletCaption(reference, t.bookletPages(count, digits(count))));
+      const caption = mode === "saadi" ? t.bookletCaption(reference, t.bookletPages(count, digits(count))) : t.bookletCaptionFor(reference, bookletTitle, t.bookletPages(count, digits(count)));
+      return await shareImageSet(images, `${bookletTitle} · ${reference}`, mode === "saadi" ? `dithar-tafsir-${surah}-${ayah}` : `dithar-tafsir-${mode}-${surah}-${ayah}`, caption);
     } catch {
       return "failed";
     } finally {
@@ -308,20 +349,27 @@ export function TafsirBooklet({
     }
   };
 
-  /** The share menu, with the complete text ready: the verse as the Mushaf shares it, al-Sa'di's whole Tafsir, its source. */
-  const openShare = async () => {
-    const found = saadi?.status === "found" ? saadi.parsed : null;
+  /**
+   * The share menu, with the complete text ready: the verse as the Mushaf shares it, one book's whole
+   * Tafsir under its own name and source — and the booklet's pages as images. With both shown, the
+   * share first asks which book's text (never the two as one).
+   */
+  const [choosingShare, setChoosingShare] = useState(false);
+  const openShare = async (book?: TafsirBook) => {
     if (!found || sharing === "preparing") return;
+    if (!book) {
+      if (mode === "both") {
+        setChoosingShare(true);
+        return;
+      }
+      book = mode;
+    }
     setSharing("preparing");
     try {
-      const m = await import("../../lib/quranShareText");
-      const verseText = m.markedVerseForSharing(surah, ayah);
-      if (!verseText) throw new Error("no verse text");
-      setMenu({
-        ...tafsirShareContent({ surah, ayah, text: verseText }, saadiTextForSharing(found), { kind: t.shareKind, reference, tafsirLabel: t.tafsirLabel, source: `${t.saadiBook} — ${t.saadiAuthor}` }),
-        // «سورة … · الآية …» names the verse; «المصدر:» is the Tafsir's own source only.
-        referenceIsVerse: true,
-      });
+      const content = await bookShareContent(book, surah, ayah, t, reference);
+      if (!content) throw new Error("no share content");
+      // «سورة … · الآية …» names the verse; «المصدر:» is the Tafsir's own source only.
+      setMenu({ ...content, referenceIsVerse: true });
       setSharing("idle");
     } catch {
       setSharing("failed");
@@ -365,6 +413,7 @@ export function TafsirBooklet({
     if (drag.current?.id === e.pointerId) drag.current = null;
   };
   const otherComments = parsed ? parsed.commentVerses.filter((v) => v !== ayah) : [];
+  const muyassarParsed = muyassar?.status === "found" ? muyassar : null;
 
   return (
     <div className="dithar-booklet-layer" data-tafsir-booklet={key} data-booklet-side={compact !== null && boxTop >= verseBottom ? "below" : compact !== null && boxTop + shown <= verseTop ? "above" : "over"} data-booklet-exporting={exporting ? "" : undefined}>
@@ -375,13 +424,14 @@ export function TafsirBooklet({
         dir={dir}
         role="dialog"
         aria-modal="true"
-        aria-label={t.bookletLabel(reference)}
+        aria-label={mode === "saadi" ? t.bookletLabel(reference) : t.bookletLabelFor(bookletTitle, reference)}
         style={
           exporting
             ? { top: BOOKLET_EDGE, left: frame.left, width: frame.width, height: exportHeight }
             : { top: boxTop, left: frame.left, width: frame.width, height: shown, transform: offset.x || offset.y ? `translate(${offset.x}px, ${offset.y}px)` : undefined }
         }
         data-booklet-height={fit && fit.height > 0 ? "content" : "room"}
+        data-booklet-mode={mode}
       >
         <div className="dithar-booklet-frame" aria-hidden="true" />
         {/* The top: its controls, then its running head — and the handle the booklet is dragged sideways by. */}
@@ -390,6 +440,7 @@ export function TafsirBooklet({
             <button type="button" onClick={onClose} aria-label={t.bookletClose} data-booklet-close="">
               <X size={20} aria-hidden="true" />
             </button>
+            <BookletModeChip mode={mode} onChange={chooseMode} />
             <span className="dithar-booklet-pager">
               <button type="button" onClick={() => go(page - 1)} disabled={page === 0} aria-label={t.bookletPrev} data-booklet-prev="">
                 <PrevIcon size={20} aria-hidden="true" />
@@ -401,12 +452,12 @@ export function TafsirBooklet({
                 <NextIcon size={20} aria-hidden="true" />
               </button>
             </span>
-            <button type="button" onClick={() => void openShare()} disabled={saadi?.status !== "found" || sharing === "preparing"} aria-label={t.bookletShare} data-booklet-share={sharing}>
+            <button type="button" onClick={() => void openShare()} disabled={!found || sharing === "preparing"} aria-label={t.bookletShare} data-booklet-share={sharing}>
               {sharing === "preparing" ? <Loader2 size={19} className="animate-spin" aria-hidden="true" /> : <Share2 size={19} aria-hidden="true" />}
             </button>
           </div>
           <div className="dithar-booklet-running">
-            <b>{t.bookletTitle}</b>
+            <b data-booklet-running-title="">{runningTitle(page)}</b>
             <span data-booklet-reference="">{page > versePages[0] && page <= versePages[1] ? `${reference} · ${t.bookletVerseContinued}` : reference}</span>
           </div>
         </header>
@@ -428,12 +479,12 @@ export function TafsirBooklet({
           }}
           data-booklet-window=""
         >
-          {!saadi || !text ? (
+          {!loaded || !text ? (
             <p className="dithar-booklet-status">{t.loading}</p>
-          ) : saadi.status !== "found" ? (
+          ) : failed ? (
             <div className="dithar-booklet-status" role="status">
-              <p>{saadi.status === "invalid" ? t.noInvalid : t.loadFailed}</p>
-              {saadi.status === "load-failed" && (
+              <p>{failed.status === "invalid" ? t.noInvalid : t.loadFailed}</p>
+              {failed.status === "load-failed" && (
                 <button type="button" className="dithar-tafsir-retry" onClick={() => setAttempt((n) => n + 1)}>
                   {t.retry}
                 </button>
@@ -451,35 +502,77 @@ export function TafsirBooklet({
                   {t.bookletExcerpt}
                 </p>
               )}
-              {saadi.together.length > 0 && <p className="dithar-booklet-notice">{t.headingTogether(digits(saadi.together[0]), digits(saadi.together[saadi.together.length - 1]))}</p>}
-              {otherComments.length > 0 && <p className="dithar-booklet-notice">{t.commentAlso(otherComments.map(digits).join(language === "ar" ? "، " : ", "))}</p>}
-              {paragraphs.map((p, i) => (
-                <p
-                  key={i}
-                  // The last paragraph carries at least three lines onto the last page, with the notes and the source.
-                  className={`dithar-booklet-text${p.heading ? " dithar-tafsir-heading" : ""}${i === paragraphs.length - 1 ? " dithar-booklet-last" : ""}`}
-                  data-booklet-paragraph=""
-                >
-                  <BookletRuns runs={p.runs} />
-                </p>
-              ))}
-              {parsed!.notes.length > 0 && (
-                <div className="dithar-booklet-notes" data-booklet-rule="top">
-                  <p className="dithar-booklet-notes-title">{t.editorNotes}</p>
-                  {parsed!.notes.map((note, i) => (
-                    <p key={i}>
-                      <span className="dithar-saadi-notenum">{arabicDigits(i + 1)}</span> <NoteText note={note} />
+              {/* Both: al-Muyassar first (it is short), each book under its own name and with its own source. */}
+              {muyassarParsed && (
+                <>
+                  {mode === "both" && (
+                    <p className="dithar-booklet-book" data-booklet-book="muyassar">
+                      {t.muyassarLabel}
+                    </p>
+                  )}
+                  {muyassarParsed.together.length > 0 && <p className="dithar-booklet-notice">{t.muyassarTogether(digits(muyassarParsed.together[0]), digits(muyassarParsed.together[muyassarParsed.together.length - 1]))}</p>}
+                  <p className={`dithar-booklet-text${mode === "muyassar" ? " dithar-booklet-last" : ""}`} data-booklet-paragraph="" data-booklet-muyassar="">
+                    <MuyassarRuns runs={muyassarParsed.parsed.runs} kfgqpc={text.kfgqpc} />
+                  </p>
+                  {mode === "both" && (
+                    <div className="dithar-booklet-source" data-booklet-rule="top" data-booklet-source="muyassar">
+                      <p>
+                        <b>{t.sourceTitle}:</b> {t.muyassarBook}. {t.muyassarPublisher}.
+                      </p>
+                      <p>{t.muyassarLicense}</p>
+                    </div>
+                  )}
+                </>
+              )}
+              {parsed && saadi?.status === "found" && (
+                <>
+                  {mode === "both" && (
+                    <p ref={saadiStartRef} className="dithar-booklet-book" data-booklet-book="saadi">
+                      {t.tafsirLabel}
+                    </p>
+                  )}
+                  {saadi.together.length > 0 && <p className="dithar-booklet-notice">{t.headingTogether(digits(saadi.together[0]), digits(saadi.together[saadi.together.length - 1]))}</p>}
+                  {otherComments.length > 0 && <p className="dithar-booklet-notice">{t.commentAlso(otherComments.map(digits).join(language === "ar" ? "، " : ", "))}</p>}
+                  {paragraphs.map((p, i) => (
+                    <p
+                      key={i}
+                      // The last paragraph carries at least three lines onto the last page, with the notes and the source.
+                      className={`dithar-booklet-text${p.heading ? " dithar-tafsir-heading" : ""}${i === paragraphs.length - 1 ? " dithar-booklet-last" : ""}`}
+                      data-booklet-paragraph=""
+                    >
+                      <BookletRuns runs={p.runs} />
                     </p>
                   ))}
-                </div>
+                  {parsed!.notes.length > 0 && (
+                    <div className="dithar-booklet-notes" data-booklet-rule="top">
+                      <p className="dithar-booklet-notes-title">{t.editorNotes}</p>
+                      {parsed!.notes.map((note, i) => (
+                        <p key={i}>
+                          <span className="dithar-saadi-notenum">{arabicDigits(i + 1)}</span> <NoteText note={note} />
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
               {/* The source, ending with the closing ornament (inside it, so the ornament never ends a page alone). */}
               <div className="dithar-booklet-close">
                 <div className="dithar-booklet-source" data-booklet-rule="top" data-booklet-source="">
-                  <p>
-                    <b>{t.sourceTitle}:</b> {t.saadiBook}. {t.saadiAuthor}. {t.saadiEdition}. {t.saadiPublisher}.
-                  </p>
-                  <p>{t.saadiLicense}</p>
+                  {mode === "muyassar" ? (
+                    <>
+                      <p>
+                        <b>{t.sourceTitle}:</b> {t.muyassarBook}. {t.muyassarPublisher}.
+                      </p>
+                      <p>{t.muyassarLicense}</p>
+                    </>
+                  ) : (
+                    <>
+                      <p>
+                        <b>{t.sourceTitle}:</b> {t.saadiBook}. {t.saadiAuthor}. {t.saadiEdition}. {t.saadiPublisher}.
+                      </p>
+                      <p>{t.saadiLicense}</p>
+                    </>
+                  )}
                   <p className="dithar-booklet-ornament" aria-hidden="true">
                     ✦ ✦ ✦<span ref={endRef} />
                   </p>
@@ -506,6 +599,15 @@ export function TafsirBooklet({
           onClose={() => setMenu(null)}
           subtitle={reference}
           imageSet={{ label: t.bookletShareImages, preparing: t.bookletSharing, run: exportImages }}
+        />
+      )}
+      {choosingShare && (
+        <ShareWhich
+          onClose={() => setChoosingShare(false)}
+          onChoose={(book) => {
+            setChoosingShare(false);
+            void openShare(book);
+          }}
         />
       )}
     </div>
