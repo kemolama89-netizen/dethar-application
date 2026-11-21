@@ -23,6 +23,7 @@ vi.mock("@capacitor/core", async (importOriginal) => {
             openNotificationSettings: vi.fn(),
             openExactAlarmSettings: vi.fn(),
             stopAdhan: native.stopAdhan,
+            setNextPrayer: vi.fn(async () => {}),
           }
         : real.registerPlugin(name),
   };

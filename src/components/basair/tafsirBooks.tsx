@@ -11,7 +11,7 @@ import type { MuyassarRun } from "../../lib/muyassarTafsir";
 import { TAFSIR_MODES } from "../../lib/tafsirMode";
 import type { TafsirMode } from "../../lib/tafsirMode";
 import { bookName } from "../../lib/tafsirBooks";
-import type { Labels, TafsirBook } from "../../lib/tafsirBooks";
+import type { Labels, TafsirBook, TafsirShareChoice } from "../../lib/tafsirBooks";
 
 const modeName = (t: Labels, mode: TafsirMode) => (mode === "saadi" ? t.saadiShort : mode === "muyassar" ? t.muyassarShort : t.bothShort);
 
@@ -127,16 +127,23 @@ export function TafsirSectionHead({ book, onShare, onCopy }: { book: TafsirBook;
   );
 }
 
-/** With both shown, a share asks which book: never the two as one. */
-export function ShareWhich({ onChoose, onClose }: { onChoose: (book: TafsirBook) => void; onClose: () => void }) {
+/**
+ * With both shown, a share asks which book. [withBoth] (the booklet) adds a third choice after a rule:
+ * both together, each still under its own name and source, never merged into one text.
+ */
+type ShareWhichProps = { onClose: () => void } & ({ withBoth: true; onChoose: (choice: TafsirShareChoice) => void } | { withBoth?: false; onChoose: (book: TafsirBook) => void });
+export function ShareWhich(props: ShareWhichProps) {
+  const { onClose, withBoth = false } = props;
+  const onChoose = props.onChoose as (choice: TafsirShareChoice) => void;
   const { language, dir } = useLanguage();
   const t = basairLabels[language];
+  const title = withBoth ? t.shareWhat : t.shareWhich;
   return (
     <div className="dithar-share-which-layer" data-share-which="">
       <div className="dithar-share-which-scrim" onClick={onClose} aria-hidden="true" />
-      <div className="dithar-share-which" dir={dir} role="dialog" aria-modal="true" aria-label={t.shareWhich}>
+      <div className="dithar-share-which" dir={dir} role="dialog" aria-modal="true" aria-label={title}>
         <div className="dithar-share-which-top">
-          <p>{t.shareWhich}</p>
+          <p>{title}</p>
           <button type="button" onClick={onClose} aria-label={t.close} data-share-which-close="">
             <X size={18} aria-hidden="true" />
           </button>
@@ -144,9 +151,21 @@ export function ShareWhich({ onChoose, onClose }: { onChoose: (book: TafsirBook)
         {(["muyassar", "saadi"] as const).map((book) => (
           <button key={book} type="button" className="dithar-share-which-option" onClick={() => onChoose(book)} data-share-which-option={book}>
             <BookOpen size={17} aria-hidden="true" />
-            <span>{bookName(t, book)}</span>
+            <span>{withBoth ? t.shareAlone(book === "saadi" ? t.saadiShort : t.muyassarShort) : bookName(t, book)}</span>
           </button>
         ))}
+        {withBoth && (
+          <>
+            <span className="dithar-share-which-rule" aria-hidden="true" />
+            <button type="button" className="dithar-share-which-option" onClick={() => onChoose("both")} data-share-which-option="both">
+              <BookOpen size={17} aria-hidden="true" />
+              <span className="dithar-share-which-both">
+                <span>{t.shareBoth}</span>
+                <small>{t.shareBothNote}</small>
+              </span>
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

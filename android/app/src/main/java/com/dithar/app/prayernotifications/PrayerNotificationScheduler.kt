@@ -194,6 +194,8 @@ class PrayerNotificationRescheduleReceiver : BroadcastReceiver() {
             -> {
                 PrayerNotificationStore(context).appendEvent("re-arm after ${intent.action?.substringAfterLast('.')}")
                 PrayerNotificationScheduler.reschedule(context)
+                // The persistent next-prayer notification: shown again, its alarm re-armed (it removes itself when off).
+                NextPrayerOngoing.refresh(context)
             }
         }
     }

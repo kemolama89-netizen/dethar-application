@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { basairLabels } from "../data/basairLabels";
 import { composeShareText } from "./shareContent";
-import { bookShareContent } from "./tafsirBooks";
+import { bookShareContent, bothShareContent, choiceShareContent } from "./tafsirBooks";
 import { DEFAULT_TAFSIR_MODE, loadTafsirMode, saveTafsirMode } from "./tafsirMode";
 import { getSaadiVerse } from "./saadiTafsir";
 import { saadiTextForSharing } from "./tafsirShare";
@@ -55,5 +55,31 @@ describe("sharing one book at a time", () => {
 
   it("gives nothing for a verse that doesn't exist", async () => {
     expect(await bookShareContent("muyassar", 1, 8, t, "")).toBeNull();
+  });
+});
+
+describe("sharing both books together", () => {
+  it("sends the verse once, then each book whole under its own name and source, al-Muyassar first", async () => {
+    const reference = "سورة البقرة · الآية ٢٥٥";
+    const [both, muyassar, saadi] = await Promise.all([
+      bothShareContent(2, 255, t, reference),
+      bookShareContent("muyassar", 2, 255, t, reference),
+      bookShareContent("saadi", 2, 255, t, reference),
+    ]);
+    expect(both!.textAr).toBe(muyassar!.textAr);
+    expect(both!.reference).toBe(reference);
+    // Each section is exactly that book's own share: not a word changed, never merged.
+    expect(both!.sections).toEqual([...muyassar!.sections!, ...saadi!.sections!]);
+    expect(both!.sections!.map((s) => s.label)).toEqual(["التفسير الميسّر", "تفسير السعدي"]);
+    const text = composeShareText(both!, "ar");
+    expect(text.split(muyassar!.textAr).length - 1).toBe(1);
+    expect(text.indexOf("التفسير الميسّر:")).toBeLessThan(text.indexOf("تفسير السعدي:"));
+  });
+
+  it("picks the share by choice, and gives nothing when either book is missing", async () => {
+    expect((await choiceShareContent("saadi", 1, 1, t, ""))!.sections).toHaveLength(1);
+    expect((await choiceShareContent("muyassar", 1, 1, t, ""))!.sections![0].label).toBe("التفسير الميسّر");
+    expect((await choiceShareContent("both", 1, 1, t, ""))!.sections).toHaveLength(2);
+    expect(await bothShareContent(1, 8, t, "")).toBeNull();
   });
 });

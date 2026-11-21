@@ -166,6 +166,12 @@
             android:name=".prayernotifications.PrayerNotificationReceiver"
             android:exported="false" />
 
+        <!-- The optional persistent next-prayer notification (NextPrayerOngoing): its alarm at each
+             prayer time shows the next one; a swipe-away is recorded. Not exported. -->
+        <receiver
+            android:name=".prayernotifications.NextPrayerReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".prayernotifications.PrayerNotificationRescheduleReceiver"
             android:exported="false">

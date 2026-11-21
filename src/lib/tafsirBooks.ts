@@ -39,6 +39,24 @@ export async function bookShareContent(book: TafsirBook, surah: number, ayah: nu
   return tafsirShareContent({ surah, ayah, text: verse }, muyassarTextOutsideApp(tafsir.parsed), labels);
 }
 
+/** What a share sends: one book, or both (each still under its own name and source). */
+export type TafsirShareChoice = TafsirBook | "both";
+
+/**
+ * Both Tafsirs on a verse in one share, in the booklet's order (al-Muyassar, then al-Sa'di): the verse
+ * once, then each book as its own section, under its own name and source, its text exactly as that
+ * book's own share sends it. Never merged. Null unless both can be had.
+ */
+export async function bothShareContent(surah: number, ayah: number, t: Labels, reference: string): Promise<ShareableContent | null> {
+  const [muyassar, saadi] = await Promise.all([bookShareContent("muyassar", surah, ayah, t, reference), bookShareContent("saadi", surah, ayah, t, reference)]);
+  if (!muyassar || !saadi) return null;
+  return { ...muyassar, sections: [...(muyassar.sections ?? []), ...(saadi.sections ?? [])] };
+}
+
+/** The share for [choice]: one book's, or both. */
+export const choiceShareContent = (choice: TafsirShareChoice, surah: number, ayah: number, t: Labels, reference: string) =>
+  choice === "both" ? bothShareContent(surah, ayah, t, reference) : bookShareContent(choice, surah, ayah, t, reference);
+
 /** Copies one book's Tafsir on a verse, as a share would send it. */
 export async function copyBook(book: TafsirBook, surah: number, ayah: number, t: Labels, reference: string, language: "ar" | "en"): Promise<boolean> {
   const content = await bookShareContent(book, surah, ayah, t, reference);

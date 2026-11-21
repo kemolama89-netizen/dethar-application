@@ -787,11 +787,12 @@ function MiscView({ onBack }: { onBack: () => void }) {
 }
 
 type Page = "list" | DailySection | "misc";
+export type AudioAdhkarSettingsPage = Page;
 
-export function AudioAdhkarSettingsView({ onBack }: { onBack: () => void }) {
+export function AudioAdhkarSettingsView({ onBack, initialPage = "list" }: { onBack: () => void; /** Opened at a section page (the guided tour). */ initialPage?: AudioAdhkarSettingsPage }) {
   const { language, dir } = useLanguage();
   const t = audioAdhkarSettingsLabels[language];
-  const [page, setPage] = useState<Page>("list");
+  const [page, setPage] = useState<Page>(initialPage);
   const master = useAudioAdhkarMaster();
   const ForwardIcon = dir === "rtl" ? ChevronLeft : ChevronRight;
 

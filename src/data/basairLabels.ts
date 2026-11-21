@@ -81,6 +81,11 @@ export const basairLabels = {
     copied: "تم النسخ",
     copyFailed: "تعذّر النسخ",
     shareWhich: "أيّ التفسيرين تشارك؟",
+    // The booklet's share, with both shown: one book alone, or both (each under its own name and source).
+    shareWhat: "ماذا تشارك؟",
+    shareAlone: (short: string) => `${short} وحده`,
+    shareBoth: "كلاهما",
+    shareBothNote: "كلٌّ باسمه ومصدره",
   },
   en: {
     name: "Basa'ir",
@@ -160,5 +165,9 @@ export const basairLabels = {
     copied: "Copied",
     copyFailed: "Couldn't copy",
     shareWhich: "Which Tafsir to share?",
+    shareWhat: "What to share?",
+    shareAlone: (short: string) => `${short} only`,
+    shareBoth: "Both",
+    shareBothNote: "Each under its own name and source",
   },
 } as const;

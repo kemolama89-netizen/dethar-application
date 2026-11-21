@@ -16,10 +16,11 @@ import { paragraphsUnderVerse } from "../../lib/tafsirShare";
 import { getMuyassarVerse } from "../../lib/muyassarTafsir";
 import type { MuyassarVerse } from "../../lib/muyassarTafsir";
 import { showsMuyassar, showsSaadi, useTafsirMode } from "../../lib/tafsirMode";
+import type { TafsirMode } from "../../lib/tafsirMode";
 import { ShareMenu } from "../ShareMenu";
 import { BookletModeChip, MuyassarRuns, ShareWhich } from "./tafsirBooks";
-import { bookShareContent } from "../../lib/tafsirBooks";
-import type { TafsirBook } from "../../lib/tafsirBooks";
+import { choiceShareContent } from "../../lib/tafsirBooks";
+import type { TafsirShareChoice } from "../../lib/tafsirBooks";
 import { NoteText, VerseWords, useSurahText } from "./TafsirReadingView";
 import "../quran/kfgqpc-font.css";
 import "./basair.css";
@@ -137,7 +138,13 @@ export function TafsirBooklet({
   const reference = `${language === "en" ? `Surah ${meta?.nameTranslit ?? ""}` : `سورة ${meta?.nameAr ?? ""}`} · ${language === "en" ? "Verse" : "الآية"} ${digits(ayah)}`;
 
   // Which Tafsir flows in the booklet: al-Sa'di (the default), al-Muyassar, or both (lib/tafsirMode.ts).
-  const [mode, setMode] = useTafsirMode();
+  const [chosenMode, setMode] = useTafsirMode();
+  /**
+   * While a share's pages are drawn from Both, the one book chosen for it: the pages are laid out with
+   * that book alone, then the booklet is back as the reader had it. Null otherwise.
+   */
+  const [shareMode, setShareMode] = useState<TafsirMode | null>(null);
+  const mode = shareMode ?? chosenMode;
   const wantSaadi = showsSaadi(mode);
   const wantMuyassar = showsMuyassar(mode);
   const [result, setResult] = useState<{ key: string; value: SaadiVerse } | null>(null);
@@ -160,7 +167,8 @@ export function TafsirBooklet({
   const loaded = (!wantSaadi || !!saadiLoaded) && (!wantMuyassar || !!muyassarLoaded);
   const failed = (saadi && saadi.status !== "found" ? saadi : null) ?? (muyassar && muyassar.status !== "found" ? muyassar : null);
   const found = loaded && !failed;
-  const bookletTitle = mode === "saadi" ? t.bookletTitle : mode === "muyassar" ? t.bookletTitleMuyassar : t.bookletTitleBoth;
+  const titleOf = (m: TafsirMode) => (m === "saadi" ? t.bookletTitle : m === "muyassar" ? t.bookletTitleMuyassar : t.bookletTitleBoth);
+  const bookletTitle = titleOf(mode);
 
   // ---- pages: the columns of one flowing text ------------------------------------------
   const sheet = useRef<HTMLElement>(null);
@@ -279,8 +287,8 @@ export function TafsirBooklet({
 
   const go = (to: number) => setPage(Math.max(0, Math.min(pages - 1, to)));
   /** Another choice of Tafsir starts again from the first page, the verse's; the count follows the new text. */
-  const chooseMode = (next: typeof mode) => {
-    if (next === mode) return;
+  const chooseMode = (next: TafsirMode) => {
+    if (next === chosenMode) return;
     setPage(0);
     setMode(next);
   };
@@ -309,7 +317,12 @@ export function TafsirBooklet({
     // From the first page, without the turn's slide, so every page's place is known; back to the reader's page after.
     const readingPage = page;
     const width = sheet.current?.offsetWidth ?? 360;
+    const choice = shareChoice.current;
+    // What the pages show: from Both, a share of one book draws that book's pages only.
+    const drawn: TafsirMode = choice && choice !== "both" && chosenMode === "both" ? choice : mode;
+    const drawnTitle = titleOf(drawn);
     flushSync(() => {
+      if (drawn !== mode) setShareMode(drawn);
       setExportHeight(sharedPageHeight(width));
       setExporting(true);
       setPage(0);
@@ -331,7 +344,7 @@ export function TafsirBooklet({
         const folio = `${t.bookletPageOf(digits(p + 1), digits(count))} · ${t.bookletBrand}`;
         images.push(
           paintBookletPage(layout, p, {
-            title: runningTitle(p),
+            title: drawn === "both" ? runningTitle(p) : drawnTitle,
             reference: p > verseFirst && p <= verseLast ? `${reference} · ${t.bookletVerseContinued}` : reference,
             footer: p >= verseFirst && p < verseLast ? `${t.bookletContinues} · ${folio}` : folio,
           }),
@@ -339,34 +352,40 @@ export function TafsirBooklet({
         // Let the screen breathe between pages on a long booklet.
         await new Promise((r) => setTimeout(r, 0));
       }
-      const caption = mode === "saadi" ? t.bookletCaption(reference, t.bookletPages(count, digits(count))) : t.bookletCaptionFor(reference, bookletTitle, t.bookletPages(count, digits(count)));
-      return await shareImageSet(images, `${bookletTitle} · ${reference}`, mode === "saadi" ? `dithar-tafsir-${surah}-${ayah}` : `dithar-tafsir-${mode}-${surah}-${ayah}`, caption);
+      const caption = drawn === "saadi" ? t.bookletCaption(reference, t.bookletPages(count, digits(count))) : t.bookletCaptionFor(reference, drawnTitle, t.bookletPages(count, digits(count)));
+      return await shareImageSet(images, `${drawnTitle} · ${reference}`, drawn === "saadi" ? `dithar-tafsir-${surah}-${ayah}` : `dithar-tafsir-${drawn}-${surah}-${ayah}`, caption);
     } catch {
       return "failed";
     } finally {
-      flushSync(() => setExporting(false));
+      flushSync(() => {
+        setExporting(false);
+        setShareMode(null);
+      });
       setPage(readingPage);
     }
   };
 
   /**
-   * The share menu, with the complete text ready: the verse as the Mushaf shares it, one book's whole
-   * Tafsir under its own name and source — and the booklet's pages as images. With both shown, the
-   * share first asks which book's text (never the two as one).
+   * The share menu, with the complete text ready: the verse as the Mushaf shares it, the chosen book's
+   * whole Tafsir under its own name and source — and the booklet's pages as images, of that book. One
+   * book shown shares that book; with both shown, the share first asks: al-Muyassar, al-Sa'di, or both
+   * (each still under its own name and source, never merged).
    */
   const [choosingShare, setChoosingShare] = useState(false);
-  const openShare = async (book?: TafsirBook) => {
+  const shareChoice = useRef<TafsirShareChoice | null>(null);
+  const openShare = async (choice?: TafsirShareChoice) => {
     if (!found || sharing === "preparing") return;
-    if (!book) {
-      if (mode === "both") {
+    if (!choice) {
+      if (chosenMode === "both") {
         setChoosingShare(true);
         return;
       }
-      book = mode;
+      choice = chosenMode;
     }
+    shareChoice.current = choice;
     setSharing("preparing");
     try {
-      const content = await bookShareContent(book, surah, ayah, t, reference);
+      const content = await choiceShareContent(choice, surah, ayah, t, reference);
       if (!content) throw new Error("no share content");
       // «سورة … · الآية …» names the verse; «المصدر:» is the Tafsir's own source only.
       setMenu({ ...content, referenceIsVerse: true });
@@ -440,7 +459,7 @@ export function TafsirBooklet({
             <button type="button" onClick={onClose} aria-label={t.bookletClose} data-booklet-close="">
               <X size={20} aria-hidden="true" />
             </button>
-            <BookletModeChip mode={mode} onChange={chooseMode} />
+            <BookletModeChip mode={chosenMode} onChange={chooseMode} />
             <span className="dithar-booklet-pager">
               <button type="button" onClick={() => go(page - 1)} disabled={page === 0} aria-label={t.bookletPrev} data-booklet-prev="">
                 <PrevIcon size={20} aria-hidden="true" />
@@ -604,9 +623,10 @@ export function TafsirBooklet({
       {choosingShare && (
         <ShareWhich
           onClose={() => setChoosingShare(false)}
-          onChoose={(book) => {
+          withBoth
+          onChoose={(choice) => {
             setChoosingShare(false);
-            void openShare(book);
+            void openShare(choice);
           }}
         />
       )}

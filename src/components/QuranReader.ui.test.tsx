@@ -391,12 +391,16 @@ describe("Qur'an reader (one page of the 1441H Madinah Mushaf at a time)", () =>
     }
   });
 
-  it("offers Basa'ir while reading, and returns to the same page", async () => {
+  it("has no separate Basa'ir button while reading: the Tafsir screen opens from a verse's «عرض التفسير», at that verse, and returns to the same page", async () => {
     await open(2, 255);
     const page = shownPage();
     const reader = container.querySelector("[data-quran-reader]");
-    click(container.querySelector("[data-basair-entry='reader']")!);
-    await vi.waitFor(() => expect(container.querySelector("[data-tafsir-passage='2:255']")).not.toBeNull());
+    click(container.querySelector("[data-quran-swipe]")!); // the reading tools
+    expect(container.querySelector("[data-basair-entry]")).toBeNull();
+    act(() => void container.querySelector("[data-verse='2:255']")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    click(container.querySelector("[data-quran-select-tafsir]")!);
+    await vi.waitFor(() => expect(container.querySelector("[data-tafsir-passage='2:255']")).not.toBeNull(), { timeout: 15000 });
+    expect(container.querySelector("[data-basair]")).not.toBeNull(); // the same Tafsir screen
     click(container.querySelector("[data-tafsir-back]")!);
     expect(container.querySelector("[data-basair]")).toBeNull();
     expect(container.querySelector("[data-quran-reader]")).toBe(reader);
@@ -404,13 +408,14 @@ describe("Qur'an reader (one page of the 1441H Madinah Mushaf at a time)", () =>
     expect(current()).toBe("2:255");
   });
 
-  it("offers Basa'ir on the Mushaf's index, without any new tab", async () => {
+  it("has no Basa'ir card on the Mushaf's index; its first-visit hint points to the long press", async () => {
     mount(<QuranReaderScreen start={null} onBack={() => {}} />);
     await settle();
-    const entry = container.querySelector("[data-basair-entry='index']")!;
-    expect(entry.textContent).toContain("بصائر");
-    click(entry);
-    await vi.waitFor(() => expect(container.querySelector("[data-verse-tafsir='1:1']")).not.toBeNull());
+    expect(container.querySelector("[data-basair-entry]")).toBeNull();
+    expect(container.textContent).not.toContain("افتح بصائر");
+    const hint = container.querySelector("[data-first-visit-hint='quran-basair']")!;
+    expect(hint.textContent).toContain("عرض التفسير");
+    expect(hint.textContent).not.toContain("بصائر");
   });
 
   it("shares verse 1 of a surah without the basmala that heads it", async () => {

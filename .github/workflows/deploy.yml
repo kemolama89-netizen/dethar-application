@@ -30,7 +30,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # «تواصل معنا» sends through Web3Forms with this key (src/lib/contactMessage.ts). Without it the
+      # contact form can't deliver anything, so the site is not deployed.
+      - name: Check the Web3Forms access key
+        env:
+          VITE_WEB3FORMS_ACCESS_KEY: ${{ secrets.VITE_WEB3FORMS_ACCESS_KEY }}
+        run: |
+          if [ -z "$VITE_WEB3FORMS_ACCESS_KEY" ]; then
+            echo "::error::The repository secret VITE_WEB3FORMS_ACCESS_KEY is missing or empty (Settings → Secrets and variables → Actions). Not deploying a contact form that can't send."
+            exit 1
+          fi
+
       - name: Build
+        env:
+          VITE_WEB3FORMS_ACCESS_KEY: ${{ secrets.VITE_WEB3FORMS_ACCESS_KEY }}
         run: npm run build
 
       - name: Configure Pages

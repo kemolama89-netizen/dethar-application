@@ -114,7 +114,7 @@ export function LocationSettingsView({ onBack }: { onBack: () => void }) {
         <div className="h-9 w-9 shrink-0" aria-hidden="true" />
       </div>
 
-      <div className="mt-4 flex flex-col gap-2 rounded-2xl border p-4" style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}>
+      <div className="mt-4 flex flex-col gap-2 rounded-2xl border p-4" style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }} data-tour="location-current">
         <div className="flex items-center gap-3">
           <span
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
@@ -137,7 +137,7 @@ export function LocationSettingsView({ onBack }: { onBack: () => void }) {
 
       </div>
 
-      <div className="mt-3 flex flex-col gap-2">
+      <div className="mt-3 flex flex-col gap-2" data-tour="location-modes">
         <button
           type="button"
           onClick={() => void handleDetect()}
@@ -180,7 +180,7 @@ export function LocationSettingsView({ onBack }: { onBack: () => void }) {
         )}
       </div>
 
-      <div className="mt-3 flex items-center gap-2 rounded-2xl border px-3 py-2" style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}>
+      <div className="mt-3 flex items-center gap-2 rounded-2xl border px-3 py-2" style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }} data-tour="location-search">
         <Search size={16} strokeWidth={1.8} className="shrink-0" style={{ color: "var(--color-text-muted)" }} />
         <input
           ref={searchRef}

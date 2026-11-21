@@ -20,7 +20,7 @@ import { HomeActivePlayback } from "./components/HomeAudioPlayer";
 import { HomeDailyPicksCard } from "./components/HomeDailyPicksCard";
 import type { OpenReminderRequest } from "./lib/reminderOpenRequests";
 import type { QuranTarget } from "./components/QuranReaderScreen";
-import { loadQuranPosition } from "./lib/quranReading";
+import { loadQuranPosition, restoreQuranPosition, snapshotQuranPosition } from "./lib/quranReading";
 import { LocationChangePrompt } from "./components/LocationChangePrompt";
 import { useLocationChangeDetector } from "./lib/useLocationChangeDetector";
 import { labels } from "./data/content";
@@ -44,6 +44,9 @@ import { QuranJourneyNative, isJourneyNativeAvailable } from "./lib/quranJourney
 import { deliverAppRoute, parseAppRoute, subscribeAppRoutes, takeAppRoute } from "./lib/notificationRoutes";
 import type { AppRoute } from "./lib/notificationRoutes";
 import { OnboardingTour } from "./components/OnboardingTour";
+import { tourPlace, type TourStep } from "./lib/tourSteps";
+import type { SettingsView } from "./components/SettingsScreen";
+import type { AudioAdhkarSettingsPage } from "./components/AudioAdhkarSettingsView";
 import { saveOnboardingState, shouldAutoShowTour, subscribeTourReplay } from "./lib/onboarding";
 import { notifyIntroClosed, subscribeIntroClosed, subscribeIntroReplay } from "./lib/introFilm";
 
@@ -337,7 +340,7 @@ function AppRouter() {
   // (lib/notificationRoutes.ts): the one taken before this router existed is its first screen —
   // applied before the first paint, so Home is never seen first — and later ones navigate.
   // Settings opened on Statistics (the end-of-day summary); `n` remounts it for a new request.
-  const [settingsStart, setSettingsStart] = useState<{ view: "menu" | "statistics"; n: number }>({ view: "menu", n: 0 });
+  const [settingsStart, setSettingsStart] = useState<SettingsStart>({ view: "menu", n: 0 });
   const openRoute = useCallback(
     (route: AppRoute) => {
       switch (route.kind) {
@@ -373,10 +376,12 @@ function AppRouter() {
       if (next) openRoute(next);
     });
   }, [openRoute]);
-  // The first-time tour (components/OnboardingTour.tsx): on Home only. Automatically once for a new
-  // install — after the launch intro has gone and only when nothing else is open (a reminder or
-  // insight opened from a notification comes first: the tour then waits for the next launch) — and
-  // on request from Settings. It never navigates, presses or plays anything.
+  // The first-time guided tour (components/OnboardingTour.tsx): it starts on Home and opens the screens
+  // its steps are on (Adhkar, Tasbeeh, the Mushaf, Settings), so it is hosted here, above the screens.
+  // Automatically once for a new install — after the launch intro has gone and only when nothing else is
+  // open (a reminder or insight opened from a notification comes first: the tour then waits for the next
+  // launch) — and on request from Settings. It never presses or plays anything; when it ends the app
+  // returns Home and the Mushaf's reading position is put back as it was (opening the reader saves it).
   const [tourOpen, setTourOpen] = useState(false);
   // The film (opened from Settings) comes first: when it closes, a waiting tour gets its turn.
   const [introClosed, setIntroClosed] = useState(0);
@@ -405,16 +410,35 @@ function AppRouter() {
       }),
     [setScreen],
   );
-  const closeTour = useCallback((how: "finished" | "skipped") => {
-    saveOnboardingState(how);
-    setTourOpen(false);
-  }, []);
+  const tourPosition = useRef<string | null>(null);
+  useEffect(() => {
+    if (tourOpen) tourPosition.current = snapshotQuranPosition();
+  }, [tourOpen]);
+  const closeTour = useCallback(
+    (how: "finished" | "skipped") => {
+      saveOnboardingState(how);
+      setTourOpen(false);
+      setScreen("home");
+      const saved = tourPosition.current;
+      restoreQuranPosition(saved);
+      // The reader may still save as it unmounts: put it back once more after Home is showing.
+      window.setTimeout(() => restoreQuranPosition(saved), 400);
+    },
+    [setScreen],
+  );
 
   // Ordinary visits to Settings start at its menu: a notification's page applies to its own opening only.
   const openSettingsMenu = useCallback(() => {
     setSettingsStart((st) => (st.view === "menu" ? st : { view: "menu", n: st.n + 1 }));
     setScreen("settings");
   }, [setScreen]);
+  // The guided tour opens each step's screen; on Settings, the page (and Audio Adhkar section) it explains.
+  // A plain function: the tour keeps the latest one itself, so it needn't be memoized here.
+  function tourNavigate(step: TourStep) {
+    const { screen: to, settingsView: view = "menu", settingsPage: page } = step;
+    if (to === "settings") setSettingsStart((st) => settingsStartFor(st, view, page));
+    setScreen(to);
+  }
 
   function handleSelectSearchResult(result: WrittenSearchResult) {
     setSearchTargetItemId(result.itemId);
@@ -582,6 +606,7 @@ function AppRouter() {
           <Suspense fallback={<ScreenFallback />}>
             <SettingsScreen
               initialView={settingsStart.view}
+              initialAudioAdhkarPage={settingsStart.page}
               onNavigateHome={() => setScreen("home")}
               onNavigateToTasbeeh={() => setScreen("tasbeeh")}
               onNavigateToWritten={() => setScreen("written")}
@@ -593,7 +618,6 @@ function AppRouter() {
     }
     return (
       <div key={screen} className="dithar-app-transition">
-        {tourOpen && <OnboardingTour onClose={closeTour} />}
         <HomeScreen
           onNavigateToTasbeeh={() => setScreen("tasbeeh")}
           onNavigateToWritten={() => setScreen("written")}
@@ -613,9 +637,25 @@ function AppRouter() {
   })();
   return (
     <QuranNavContext.Provider value={openQuran}>
-      <AdhkarNavContext.Provider value={openAdhkar}>{routed}</AdhkarNavContext.Provider>
+      <AdhkarNavContext.Provider value={openAdhkar}>
+        {routed}
+        {tourOpen && (
+          <OnboardingTour
+            onClose={closeTour}
+            place={tourPlace(screen, settingsStart.view, settingsStart.page)}
+            onNavigate={tourNavigate}
+          />
+        )}
+      </AdhkarNavContext.Provider>
     </QuranNavContext.Provider>
   );
+}
+
+type SettingsStart = { view: SettingsView; page?: AudioAdhkarSettingsPage; n: number };
+
+/** Settings opened at a guided-tour step's page: remounted (a new n) only when the page differs. */
+function settingsStartFor(current: SettingsStart, view: SettingsView, page: AudioAdhkarSettingsPage | undefined): SettingsStart {
+  return current.view === view && current.page === page ? current : { view, page, n: current.n + 1 };
 }
 
 /** Where the Qur'an section opens: the saved reading position, or the beginning of the Mushaf. */

@@ -21,68 +21,12 @@ html[data-look="sunset"] {
   --basair-on-deep: #fbf1f6;
 }
 
-.dithar-basair-icon {
-  display: block;
-  flex-shrink: 0;
-}
-
-/* ---- the ways in ---- */
-.dithar-basair-card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  margin-top: 12px;
-  padding: 11px 14px;
-  text-align: start;
-  border-radius: 18px;
-  color: var(--basair-on-deep);
-  background: var(--basair-deep);
-  box-shadow: inset 0 0 0 1px var(--basair-gold);
-}
-.dithar-basair-card:focus-visible,
-.dithar-basair-chip:focus-visible,
 .dithar-opening-back:focus-visible,
 .dithar-opening-return:focus-visible,
 .dithar-opening-verse:focus-visible,
 .dithar-saadi-nav button:focus-visible {
   outline: 2px solid var(--look-accent-on-card, var(--basair-gold));
   outline-offset: 2px;
-}
-.dithar-basair-card-text {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-.dithar-basair-card-name {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.3;
-  color: var(--basair-gold);
-}
-.dithar-basair-card-sub {
-  font-size: 0.8rem;
-  line-height: 1.5;
-}
-.dithar-basair-card-arrow {
-  flex-shrink: 0;
-  color: var(--basair-gold);
-}
-.dithar-basair-chip {
-  position: absolute;
-  top: calc(100% - 2px);
-  inset-inline-end: 8px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  width: 44px;
-  height: 48px;
-  filter: drop-shadow(0 3px 5px rgba(var(--color-shadow-rgb), 0.4));
 }
 
 /* ---- the screen ---- */
@@ -1052,6 +996,24 @@ html[data-look="night"] .dithar-saadi-noteref {
 }
 .dithar-share-which-option svg {
   color: var(--look-accent-on-card, var(--color-gold));
+}
+/* "Both" is the two books together, not a third book: set apart by a gold hairline, with its promise under it. */
+.dithar-share-which-rule {
+  display: block;
+  height: 1px;
+  margin: 14px 18% 6px;
+  background: linear-gradient(to right, transparent, var(--look-accent-on-card, var(--color-gold)), transparent);
+}
+.dithar-share-which-both {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  padding-block: 8px;
+}
+.dithar-share-which-both small {
+  font: 500 0.75rem/1.5 var(--font-body);
+  color: var(--color-text-muted);
 }
 /* The booklet's choice of Tafsir: a chip in its bar, its three choices under it. */
 .dithar-booklet-modes {

@@ -8,9 +8,12 @@ import type { PrayerReminderSettings } from "../lib/prayerReminderSettings";
 import {
   PrayerNotificationsNative,
   isPrayerNotificationsAvailable,
+  requestPrayerNotificationPermission,
   setPrayerNotificationsEnabled,
+  syncNextPrayerNotification,
   syncPrayerNotifications,
 } from "../lib/prayerNotifications";
+import { loadNextPrayerNotification, saveNextPrayerNotification, subscribeNextPrayerNotification } from "../lib/nextPrayerNotification";
 import type { PrayerNotificationStatus } from "../lib/prayerNotifications";
 import { knownPrayerLocation } from "../lib/prayerSchedule";
 import { FirstVisitHint } from "./FirstVisitHint";
@@ -38,7 +41,7 @@ function Switch({ checked, onChange, label, id }: { checked: boolean; onChange: 
     >
       <span
         className="absolute top-1 h-4 w-4 rounded-full transition-all"
-        style={{ background: checked ? "var(--color-gold)" : "var(--color-surface)", insetInlineStart: checked ? "1.5rem" : "0.25rem" }}
+        style={{ background: checked ? "var(--color-gold-on-primary)" : "var(--color-surface)", insetInlineStart: checked ? "1.5rem" : "0.25rem" }}
       />
     </button>
   );
@@ -70,6 +73,17 @@ export function PrayerNotificationsSettingsView({ onBack }: { onBack: () => void
 
   // The Prayer Times card's toggle is the same master: follow it.
   useEffect(() => subscribePrayerReminderSettings(setSettings), []);
+
+  // The persistent next-prayer notification: its own switch, apart from the master (it never alerts).
+  const [nextPrayer, setNextPrayer] = useState(loadNextPrayerNotification);
+  useEffect(() => subscribeNextPrayerNotification(setNextPrayer), []);
+  async function toggleNextPrayer() {
+    const next = !nextPrayer;
+    if (next) await requestPrayerNotificationPermission();
+    saveNextPrayerNotification(next);
+    setNextPrayer(next);
+    await syncNextPrayerNotification(new Date(), language).catch(() => {});
+  }
 
   function update(next: PrayerReminderSettings) {
     setSettings(next);
@@ -103,7 +117,7 @@ export function PrayerNotificationsSettingsView({ onBack }: { onBack: () => void
       </div>
       <FirstVisitHint id="settings-prayer-notifications" text={featureGuideLabels[language].hints.prayerNotifications} />
 
-      <div className="mt-4 flex flex-col gap-3 rounded-2xl border p-4" style={CARD}>
+      <div className="mt-4 flex flex-col gap-3 rounded-2xl border p-4" style={CARD} data-tour="prayer-master">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[14px] font-semibold" style={primaryText}>
@@ -154,7 +168,7 @@ export function PrayerNotificationsSettingsView({ onBack }: { onBack: () => void
         )}
       </div>
 
-      <div className="mt-3 rounded-2xl border p-4" style={{ ...CARD, opacity: settings.enabled ? 1 : 0.6 }}>
+      <div className="mt-3 rounded-2xl border p-4" style={{ ...CARD, opacity: settings.enabled ? 1 : 0.6 }} data-tour="prayer-list">
         <p className="text-[13px] font-semibold" style={primaryText}>
           {t.perPrayer}
         </p>
@@ -179,6 +193,30 @@ export function PrayerNotificationsSettingsView({ onBack }: { onBack: () => void
         {!anyPrayer && (
           <p className="mt-1 text-[12px] font-medium" style={{ color: "var(--color-primary)" }} role="status">
             {t.noPrayer}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-3 rounded-2xl border p-4" style={CARD} data-next-prayer-setting="">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <label htmlFor="prayer-next-ongoing" className="text-[13px] font-semibold" style={primaryText}>
+              {t.nextPrayer}
+            </label>
+            <p className="mt-0.5 text-[11.5px] leading-[1.6]" style={muted}>
+              {t.nextPrayerHint}
+            </p>
+          </div>
+          <Switch id="prayer-next-ongoing" checked={nextPrayer} label={t.nextPrayer} onChange={() => void toggleNextPrayer()} />
+        </div>
+        {nextPrayer && native && status && !status.notifications && (
+          <div className="mt-2">
+            <Hint text={t.notificationsOff} action={t.notificationsAllow} onAction={() => void PrayerNotificationsNative.openNotificationSettings()} />
+          </div>
+        )}
+        {nextPrayer && !locationKnown && (
+          <p className="mt-2 text-[11.5px] leading-[1.6]" style={muted}>
+            {t.locationUnknown}
           </p>
         )}
       </div>

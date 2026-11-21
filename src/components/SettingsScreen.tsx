@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { scrollIntoScreen } from "../lib/screenScroll";
-import { BarChart3, Bell, BellRing, CalendarClock, CalendarDays, Circle, ChevronDown, ChevronLeft, ChevronRight, ListChecks, BookOpen, Clapperboard, Compass, LifeBuoy, Map, MapPin, Megaphone, Palette, SlidersHorizontal, Trash2, Volume2, Heart } from "lucide-react";
+import { BarChart3, Bell, BellRing, CalendarClock, CalendarDays, Circle, ChevronDown, ChevronLeft, ChevronRight, ListChecks, BookOpen, Clapperboard, Compass, LifeBuoy, Map, MapPin, Megaphone, Palette, SlidersHorizontal, Trash2, Volume2, Heart, Mail } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { isFloatingTasbeehAvailable } from "../lib/floatingTasbeehSync";
 import { FloatingTasbeeh } from "../lib/floatingTasbeehBridge";
@@ -10,7 +10,9 @@ import { TopBar } from "./TopBar";
 import { BottomNav } from "./BottomNav";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { LocationSettingsView } from "./LocationSettingsView";
-import { AudioAdhkarSettingsView } from "./AudioAdhkarSettingsView";
+import { AudioAdhkarSettingsView, type AudioAdhkarSettingsPage } from "./AudioAdhkarSettingsView";
+import { ContactView } from "./ContactView";
+import { contactLabels } from "../data/contactLabels";
 import { AudioSettingsView } from "./AudioSettingsView";
 import { PrayerNotificationsSettingsView } from "./PrayerNotificationsSettingsView";
 import { prayerNotificationLabels } from "../data/prayerNotificationLabels";
@@ -61,11 +63,16 @@ interface SettingsScreenProps {
   onNavigateToTasbeeh: () => void;
   onNavigateToWritten: () => void;
   onNavigateToAudio: () => void;
-  /** Opened from a notification on one of its pages (lib/notificationRoutes.ts): Statistics for the end-of-day summary. */
-  initialView?: "menu" | "statistics";
+  /**
+   * Opened at one of its pages: Statistics from the end-of-day summary notification
+   * (lib/notificationRoutes.ts), or the page a guided-tour step explains (components/OnboardingTour.tsx).
+   */
+  initialView?: SettingsView;
+  /** With "audio-adhkar": the section page it opens at (a guided-tour step). */
+  initialAudioAdhkarPage?: AudioAdhkarSettingsPage;
 }
 
-type SettingsView =
+export type SettingsView =
   | "menu"
   | "statistics"
   | "appearance"
@@ -81,7 +88,8 @@ type SettingsView =
   | "journey-notify"
   | "weekly-schedule"
   | "guide"
-  | "app-tour";
+  | "app-tour"
+  | "contact";
 
 /** A Settings menu row (same look as the rows written out below). */
 function MenuRow({ icon: Icon, title, hint, onClick, rowKey, forwardIcon: ForwardIcon }: { icon: LucideIcon; title: string; hint: string; onClick: () => void; rowKey: string; forwardIcon: LucideIcon }) {
@@ -807,7 +815,7 @@ function FloatingTasbeehView({ onBack }: { onBack: () => void }) {
 // per spec. BottomNav's own "settings" nav item is what lands here; this
 // screen keeps that item active and lets the other four keys navigate away
 // exactly like every other screen already does.
-export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigateToWritten, onNavigateToAudio, initialView = "menu" }: SettingsScreenProps) {
+export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigateToWritten, onNavigateToAudio, initialView = "menu", initialAudioAdhkarPage }: SettingsScreenProps) {
   const { language, dir } = useLanguage();
   const nav = navLabels[language];
   const t = settingsLabels[language];
@@ -851,7 +859,7 @@ export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigate
         ) : view === "prayer-notifications" ? (
           <PrayerNotificationsSettingsView onBack={back} />
         ) : view === "audio-adhkar" ? (
-          <AudioAdhkarSettingsView onBack={back} />
+          <AudioAdhkarSettingsView onBack={back} initialPage={initialAudioAdhkarPage} />
         ) : view === "adhan-audio" ? (
           <AdhanAudioSettingsView onBack={back} />
         ) : view === "reminders" ? (
@@ -864,6 +872,8 @@ export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigate
           <QuranJourneySettingsView onBack={back} />
         ) : view === "weekly-schedule" ? (
           <WeeklyScheduleView onBack={back} />
+        ) : view === "contact" ? (
+          <ContactView onBack={back} />
         ) : view === "app-tour" ? (
           <AppTourView onBack={() => setView("menu")}>
             <MenuRow
@@ -960,6 +970,15 @@ export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigate
                 title={appTourLabels[language].row}
                 hint={appTourLabels[language].rowHint}
                 onClick={() => setView("app-tour")}
+                forwardIcon={ForwardIcon}
+              />
+
+              <MenuRow
+                rowKey="contact"
+                icon={Mail}
+                title={contactLabels[language].row}
+                hint={contactLabels[language].rowHint}
+                onClick={() => setView("contact")}
                 forwardIcon={ForwardIcon}
               />
 

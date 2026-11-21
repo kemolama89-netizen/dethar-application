@@ -44,6 +44,23 @@ class PrayerNotificationsPlugin : Plugin() {
         call.resolve(status().put("nextAt", nextAt ?: JSONObject.NULL))
     }
 
+    /**
+     * The persistent next-prayer notification (NextPrayerOngoing): on, with the prayers JS computed, or
+     * off. Replaces what was stored, then shows or removes it at once. Turning it on shows it again even
+     * if it had been swiped away. Idempotent.
+     */
+    @PluginMethod
+    fun setNextPrayer(call: PluginCall) {
+        val store = NextPrayerStore(context)
+        val enabled = call.getBoolean("enabled", false) ?: false
+        val items = call.getArray("entries") ?: JSArray()
+        if (enabled && !store.enabled) store.dismissedAt = 0L
+        store.entries = if (enabled) (0 until items.length()).map { NextPrayerStore.parseEntry(items.getJSONObject(it)) } else emptyList()
+        store.enabled = enabled
+        NextPrayerOngoing.refresh(context)
+        call.resolve()
+    }
+
     /** The prayer notifications master switch turned off (after setSchedule cleared everything): stops the adhan if it is playing now. */
     @PluginMethod
     fun stopAdhan(call: PluginCall) {

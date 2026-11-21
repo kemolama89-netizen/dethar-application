@@ -41,3 +41,9 @@ backups/
 docs/**/cache/
 docs/**/*.mp3
 docs/**/*.webm
+# research datasets and source copies (e.g. research/word-meanings-ibn-qutaybah) — local only, never commit or push
+research/
+# Local environment (the Web3Forms access key for «تواصل معنا», VITE_WEB3FORMS_ACCESS_KEY) — never commit
+.env
+.env.*
+!.env.example

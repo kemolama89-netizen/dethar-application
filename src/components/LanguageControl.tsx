@@ -12,6 +12,7 @@ export function LanguageControl() {
     <button
       type="button"
       onClick={toggleLanguage}
+      data-tour="language"
       aria-label={language === "ar" ? "Switch to English" : "التبديل إلى العربية"}
       className="dithar-glass flex h-11 w-11 items-center justify-center rounded-full border-2"
       style={{

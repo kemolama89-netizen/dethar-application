@@ -153,3 +153,33 @@ describe("the Tafsir booklet", () => {
     }
   });
 });
+
+describe("sharing from the booklet, by the Tafsir shown", () => {
+  const options = () => [...container.querySelectorAll("[data-share-which-option]")].map((b) => b.getAttribute("data-share-which-option"));
+
+  it("with one book shown, shares that book at once: no choice is asked", async () => {
+    for (const mode of ["saadi", "muyassar"]) {
+      localStorage.setItem("dithar:tafsir:mode:v1", JSON.stringify(mode));
+      await open(1, 2);
+      await click(q("[data-booklet-share]"));
+      expect(q("[data-share-which]")).toBeNull();
+      await act(async () => root.render(<></>));
+    }
+  });
+
+  it("with both shown, asks: al-Muyassar alone, al-Sa'di alone, or both (each under its own name and source)", async () => {
+    localStorage.setItem("dithar:tafsir:mode:v1", JSON.stringify("both"));
+    await open(1, 2);
+    await click(q("[data-booklet-share]"));
+    expect(q("[data-share-which] [role='dialog']")!.getAttribute("aria-label")).toBe("ماذا تشارك؟");
+    expect(options()).toEqual(["muyassar", "saadi", "both"]);
+    expect(normalize(q("[data-share-which-option='muyassar']")!.textContent ?? "")).toBe("الميسّر وحده");
+    expect(normalize(q("[data-share-which-option='saadi']")!.textContent ?? "")).toBe("السعدي وحده");
+    const both = [...q("[data-share-which-option='both'] .dithar-share-which-both")!.children].map((c) => c.textContent);
+    expect(both).toEqual(["كلاهما", "كلٌّ باسمه ومصدره"]);
+    // Choosing one closes the question; the reader's choice of Tafsir is untouched.
+    await click(q("[data-share-which-option='both']"));
+    expect(q("[data-share-which]")).toBeNull();
+    expect(q("[data-booklet-mode-chip]")!.getAttribute("data-booklet-mode-chip")).toBe("both");
+  });
+});

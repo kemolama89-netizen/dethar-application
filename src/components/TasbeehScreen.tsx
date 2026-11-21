@@ -705,7 +705,7 @@ export function TasbeehScreen({ onNavigateHome, onNavigateToWritten, onNavigateT
 
         {/* Dhikr selector — intentionally horizontally scrollable; 16 items
             today, architected to grow without any screen changes. */}
-        <div className="mt-1.5 -mx-4 overflow-x-auto px-4">
+        <div className="mt-1.5 -mx-4 overflow-x-auto px-4" data-tour="tasbeeh-dhikr">
           <div className="flex w-max gap-2">
             {dhikrItems.map((item) => {
               const isSelected = item.id === selectedId;
@@ -856,6 +856,7 @@ export function TasbeehScreen({ onNavigateHome, onNavigateToWritten, onNavigateT
             type="button"
             onClick={handleTap}
             aria-label={t.incrementAria}
+            data-tour="tasbeeh-counter"
             className="relative flex flex-col items-center justify-center gap-1.5 rounded-full border-2 px-6 py-3 text-center backdrop-blur-sm transition-transform active:scale-[0.98]"
             style={{
               width: "clamp(152px, 42vw, 180px)",

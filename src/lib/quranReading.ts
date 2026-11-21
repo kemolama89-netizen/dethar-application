@@ -68,6 +68,30 @@ function state() {
   return (cache = { position, bookmarks });
 }
 
+/**
+ * The saved reading position exactly as stored (null when there is none), so it can be put back as it
+ * was: the guided tour opens the Mushaf to show it, and opening the reader saves where it opened.
+ */
+export function snapshotQuranPosition(): string | null {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage.getItem(POSITION_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Puts a snapshot back (removing the position when there was none) — only if it differs. */
+export function restoreQuranPosition(raw: string | null): void {
+  try {
+    if (localStorage.getItem(POSITION_KEY) === raw) return;
+    if (raw === null) localStorage.removeItem(POSITION_KEY);
+    else localStorage.setItem(POSITION_KEY, raw);
+  } catch {
+    return;
+  }
+  notify();
+}
+
 export function subscribeQuranReading(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

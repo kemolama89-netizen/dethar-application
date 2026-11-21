@@ -28,15 +28,19 @@ import {
 import { isPageVisible, subscribePageVisibility } from "../lib/pageVisibility";
 import { SLOW_FRAMES, SLOW_FRAME_MS, markPageTurnTooSlow, pageTurnTooSlow } from "../lib/pageTurnPerformance";
 import { playPageTurnSound, preparePageTurnSound } from "../lib/pageTurnSound";
+import { subscribeReaderTour } from "../lib/tourBridge";
 import { useKeepScreenAwake } from "../lib/screenAwake";
 import { surahHeadingFrames } from "../lib/mushafHeadings";
 import { openingArtwork } from "../lib/mushafOpening";
 import { MushafSurahFrame, MushafSurahFrameDefs } from "./MushafSurahFrame";
 import { ShareMenu } from "./ShareMenu";
 import type { ShareableContent } from "../lib/shareContent";
-import { BasairEntryButton, BasairEntryCard } from "./basair/BasairEntry";
 import { basairLabels } from "../data/basairLabels";
-import { loadBasairPosition } from "../lib/basairPosition";
+import { WordMeaningsIcon } from "./MushafWordMeanings";
+import { PageTafsirFloat } from "./MushafPageTafsir";
+import { findWordIconSpot } from "../lib/wordMeanings";
+import { loadPageTafsir, loadPageTafsirBook, loadPageTafsirOn, loadPageTafsirPanelOpen, savePageTafsirBook, savePageTafsirOn, savePageTafsirPanelOpen, type PageTafsir } from "../lib/pageTafsir";
+import type { TafsirBook } from "../lib/tafsirBooks";
 
 // Basa'ir, the verse and its Tafsir, loads only when opened: the reading experience never pays for it.
 const VerseTafsirView = lazy(() => import("./basair/TafsirReadingView").then((m) => ({ default: m.VerseTafsirView })));
@@ -174,7 +178,6 @@ function SurahIndex({ onOpen, onBack, onNavigate }: { onOpen: (t: QuranTarget) =
   const bookmarks = useQuranBookmarks();
   const last = useQuranPosition();
   const BackIcon = dir === "rtl" ? ChevronRight : ChevronLeft;
-  const [basairAt, setBasairAt] = useState<QuranTarget | null>(null);
   const q = query.trim().replace(/[إأآٱ]/g, "ا").toLowerCase();
   const list = SURAH_META.filter((s) => !q || String(s.number) === q || s.nameAr.replace(/[إأآٱ]/g, "ا").includes(q) || s.nameTranslit.toLowerCase().includes(q));
   return (
@@ -205,14 +208,8 @@ function SurahIndex({ onOpen, onBack, onNavigate }: { onOpen: (t: QuranTarget) =
         </button>
       )}
 
-      <BasairEntryCard onOpen={() => setBasairAt(loadBasairPosition() ?? { surah: 1, ayah: 1 })} />
-      {/* First visit: Basa'ir (the Journey's page) and long-press for Tafsir — on the index, never over a page. */}
+      {/* First visit: long-press for the Tafsir screen (and the Journey's page in it) — on the index, never over a page. */}
       <FirstVisitHint id="quran-basair" text={onboardingLabels[language].hintBasair} />
-      {basairAt && (
-        <Suspense fallback={overlayLoading}>
-          <VerseTafsirView surah={basairAt.surah} ayah={basairAt.ayah} onClose={() => setBasairAt(null)} />
-        </Suspense>
-      )}
 
       <section className="mt-3 rounded-2xl border px-3 py-2" style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }} data-quran-bookmarks="">
         <h2 className="text-[13px] font-bold" style={{ color: "var(--color-text-primary)" }}>
@@ -519,6 +516,13 @@ const FOLIO_PX = 30;
 const TOP_PAD_PX = 4;
 /** Room at each side of the page for the edges of the leaves beneath it (quranReader.css). */
 const PAGE_EDGES_PX = 7;
+/**
+ * Where the side panel (the page's Tafsir) sits: always on the screen's LEFT — on every page (odd or even), every screen and
+ * in both languages — never after the page's outer margin. (A physical side, so not mirrored for RTL.)
+ */
+const WORD_MEANINGS_SIDE = "left" as const;
+/** The closed side panel's book icon (px). */
+const WORD_ICON_PX = 28;
 /** A press held this long on a verse selects it (a tap only shows or hides the controls). */
 const LONG_PRESS_MS = 450;
 
@@ -543,6 +547,7 @@ function MushafSheet({
   found = null,
   onLongPress,
   style,
+  children,
 }: {
   page: number;
   width: number;
@@ -556,6 +561,8 @@ function MushafSheet({
   found?: string | null;
   onLongPress: (key: string) => void;
   style?: CSSProperties;
+  /** Beside the page, outside it. */
+  children?: ReactNode;
 }) {
   const { language } = useLanguage();
   const t = quranLabels[language];
@@ -628,6 +635,7 @@ function MushafSheet({
         </div>
       )}
       <MushafFolio page={page} main />
+      {children}
     </div>
   );
 }
@@ -787,6 +795,13 @@ function MushafReader({
   // A search result stays marked (verse 1 too) until the page is tapped or turned.
   const [found, setFound] = useState<{ key: string; words: string[] } | null>(target.found ? { key: verseKey(target.surah, target.ayah), words: target.found } : null);
   const [turnSound, setTurnSound] = useState(loadQuranTurnSound);
+  /** The page-turn sound on or muted: one setting (lib/quranReading.ts), shared by the settings switch and the quick toolbar. */
+  const toggleTurnSound = () => {
+    const next = !turnSound;
+    setTurnSound(next);
+    saveQuranTurnSound(next);
+    if (next) playPageTurnSound();
+  };
   // The screen stays on while a page is open; the phone's own timeout returns when the reader closes.
   useKeepScreenAwake();
   const [selected, setSelected] = useState<string | null>(null);
@@ -823,6 +838,39 @@ function MushafReader({
   // Each page's verse shapes, as they arrive; pages whose image failed to load.
   const [shapes, setShapes] = useState<Record<number, VerseShape[]>>({});
   const [failed, setFailed] = useState<Record<number, true>>({});
+  // The page's Tafsir in the side panel (lib/pageTafsir.ts): off unless turned on; al-Muyassar or
+  // al-Sa'di, as the reader chose in the panel (kept on the device).
+  const [tafsirOn, setTafsirOn] = useState(loadPageTafsirOn);
+  const [tafsirBook, setTafsirBookState] = useState<TafsirBook>(loadPageTafsirBook);
+  const setTafsirBook = useCallback((book: TafsirBook) => {
+    setTafsirBookState(book);
+    savePageTafsirBook(book);
+  }, []);
+  // The panel level with the page: its top edge and height in the reader (px), or null before measured.
+  const [tafsirBox, setTafsirBox] = useState<{ top: number; height: number } | null>(null);
+  // The last page's Tafsir loaded: kept while the next page's loads, so the panel never flashes.
+  const [tafsirData, setTafsirData] = useState<PageTafsir | null>(null);
+  // The floating list over the page — open when the Tafsir is turned on, closed by its ×, and
+  // reopened from the reading tools. Closed, nothing of it is left over the page.
+  // Expanded or collapsed is kept on the device (lib/pageTafsir.ts), apart from the feature's own setting.
+  const [wordFloatOpen, setWordFloatOpenState] = useState(loadPageTafsirPanelOpen);
+  const setWordFloatOpen = useCallback((open: boolean) => {
+    setWordFloatOpenState(open);
+    savePageTafsirPanelOpen(open);
+  }, []);
+  /**
+   * The page-Tafsir feature on or off: one setting (lib/pageTafsir.ts), shared by the settings switch
+   * and the quick toolbar's book button, so they always agree. Off hides the panel and its reopen
+   * button; on shows them as the panel's own expanded/collapsed state says. (The panel's × only
+   * collapses it.)
+   */
+  const setPageTafsirEnabled = useCallback((on: boolean) => {
+    setTafsirOn(on);
+    savePageTafsirOn(on);
+  }, []);
+  // Closed, it leaves only a small book icon beside the page (where one fits), and reopens where it was scrolled to on this page.
+  const wordFloatScroll = useRef(0);
+  const [wordIcon, setWordIcon] = useState<{ left: number; top: number } | null>(null);
   const [panel, setPanel] = useState<null | "goto" | "settings" | "about" | "search">(null);
   // The controls are hidden while reading. A tap on the page shows them as a light overlay ABOVE the
   // page; another tap hides them. They never take room from the page and never move it.
@@ -894,6 +942,18 @@ function MushafReader({
   // The controls take no room: they float over the page when shown. A larger zoom scrolls.
   const measured = area.w > 0 && area.h > 0;
   const wide = area.w > area.h;
+
+  // ---- The page's Tafsir beside it (components/MushafPageTafsir.tsx) ----------------------------------
+  // In the slim list floating over the page, on every screen. The page is never narrowed, moved or
+  // reflowed for it: it keeps exactly its size and place. It follows the page shown, with no tap needed.
+  useEffect(() => {
+    if (!tafsirOn) return;
+    let live = true;
+    void loadPageTafsir(page, tafsirBook).then((data) => live && setTafsirData(data));
+    return () => {
+      live = false;
+    };
+  }, [tafsirOn, page, tafsirBook]);
   /** A page's size on this screen, at a zoom. */
   const fitSheet = (p: number, z: number) => {
     const aspect = pageAspect(p);
@@ -923,6 +983,9 @@ function MushafReader({
       cancelled = true;
     };
   }, [page, shapes]);
+
+  const wordFloatAvailable = tafsirOn;
+  const wordFloatShown = wordFloatAvailable && wordFloatOpen;
 
   // A page that scrolls (landscape, or zoomed) opens — and after a rotation or zoom stays — at the
   // reading position; a page that fits the screen needs nothing.
@@ -963,6 +1026,7 @@ function MushafReader({
       setSelected(null);
       setHighlight(at && at.ayah > 1 ? verseKey(at.surah, at.ayah) : null);
       setFound(null);
+      wordFloatScroll.current = 0;
       setFailed((f) => {
         if (!f[next]) return f;
         const copy = { ...f };
@@ -1161,6 +1225,65 @@ function MushafReader({
     onTurnTooSlow.current = dropSlowTurn;
   });
   const stageRef = useRef<HTMLDivElement>(null);
+  // The closed side panel's icon: placed beside the page, where it covers nothing of it. Where no such
+  // spot exists (landscape, a zoomed page, a page that failed to load), it sits where the panel sits —
+  // the screen's left edge, mid-height — so the panel can always be reopened while it is closed.
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const reader = stage?.parentElement;
+    const sheet = bodyRef.current?.querySelector<HTMLElement>("[data-quran-sheet]");
+    if (!wordFloatAvailable || wordFloatOpen || !stage || !reader) {
+      setWordIcon(null);
+      return;
+    }
+    const folio = bodyRef.current?.querySelector<HTMLElement>("[data-quran-folio]") ?? null;
+    const avoid = [...(folio?.querySelectorAll<HTMLElement>(".dithar-mushaf-folio-number, [data-quran-next-cue]") ?? [])].map((el) => el.getBoundingClientRect());
+    const box = stage.getBoundingClientRect();
+    const spot =
+      (sheet && findWordIconSpot({ area: box, page: sheet.getBoundingClientRect(), folio: folio?.getBoundingClientRect() ?? null, avoid, side: WORD_MEANINGS_SIDE, size: WORD_ICON_PX })) ||
+      { left: box.left + 10, top: box.top + (box.bottom - box.top - WORD_ICON_PX) / 2 };
+    const r = reader.getBoundingClientRect();
+    const next = { left: Math.round(spot.left - r.left), top: Math.round(spot.top - r.top) };
+    setWordIcon((cur) => (cur && next && cur.left === next.left && cur.top === next.top ? cur : next));
+  }, [wordFloatAvailable, wordFloatOpen, page, sheetWidth, sheetHeight, area.w, area.h, zoom]);
+  // The open panel, level with the page: from the page's top edge to its bottom edge, as much of it as
+  // is on the screen (a page taller than the screen scrolls; the panel keeps to the visible part of it,
+  // so its header and list always stay in view). Measured again as the page scrolls, turns, zooms or
+  // the screen turns.
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const reader = stage?.parentElement;
+    const body = bodyRef.current;
+    if (!wordFloatShown || !stage || !reader || !body) {
+      setTafsirBox(null);
+      return;
+    }
+    const place = () => {
+      const sheet = body.querySelector<HTMLElement>("[data-quran-sheet]");
+      const s = sheet?.getBoundingClientRect();
+      const a = stage.getBoundingClientRect();
+      const r = reader.getBoundingClientRect();
+      const top = s ? Math.max(s.top, a.top) : 0;
+      const bottom = s ? Math.min(s.bottom, a.bottom) : 0;
+      const next = s && bottom - top >= 120 ? { top: Math.round(top - r.top), height: Math.round(bottom - top) } : null;
+      setTafsirBox((cur) => (cur && next && cur.top === next.top && cur.height === next.height ? cur : next));
+    };
+    place();
+    let frame = 0;
+    const later = () => {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        place();
+      });
+    };
+    body.addEventListener("scroll", later, { passive: true });
+    window.addEventListener("resize", later);
+    return () => {
+      cancelAnimationFrame(frame);
+      body.removeEventListener("scroll", later);
+      window.removeEventListener("resize", later);
+    };
+  }, [wordFloatShown, page, sheetWidth, sheetHeight, area.w, area.h, zoom, shapes, failed]);
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -1209,6 +1332,21 @@ function MushafReader({
     setZoom(QURAN_ZOOM_FIT);
     saveQuranZoom(QURAN_ZOOM_FIT);
   };
+
+  // The guided tour (lib/tourBridge.ts) shows the reader's own controls, or marks the page's first verse
+  // so its actions show — nothing saved, nothing opened, nothing played (unlike a real long press, the
+  // reading position is left alone).
+  useEffect(
+    () =>
+      subscribeReaderTour((state) => {
+        if (!state) return;
+        setSharing(false);
+        const first = pageVerses(pageRef.current)[0];
+        setSelected(state.selectFirstVerse && first ? verseKey(first[0], first[1]) : null);
+        setControls(state.controls || state.selectFirstVerse);
+      }),
+    [],
+  );
 
   // A long press (or Enter) on a verse selects it — it becomes the reading position — and shows the controls.
   const selectVerse = useCallback(
@@ -1379,6 +1517,24 @@ function MushafReader({
           </span>
         </p>
       )}
+      {wordFloatShown && !panel && !booklet && (
+        <PageTafsirFloat
+          data={tafsirData}
+          page={page}
+          book={tafsirBook}
+          onBook={setTafsirBook}
+          box={tafsirBox}
+          side={WORD_MEANINGS_SIDE}
+          onClose={() => setWordFloatOpen(false)}
+          savedScroll={() => wordFloatScroll.current}
+          onScrolled={(top) => {
+            wordFloatScroll.current = top;
+          }}
+        />
+      )}
+      {wordFloatAvailable && !wordFloatOpen && wordIcon && !controls && !panel && !booklet && (
+        <WordMeaningsIcon left={wordIcon.left} top={wordIcon.top} size={WORD_ICON_PX} onOpen={() => setWordFloatOpen(true)} label={t.pageTafsirOpen} title={t.pageTafsir} />
+      )}
       {!controls && !found && !booklet && (
         <p className="dithar-quran-hint" aria-hidden="true" data-quran-tap-hint="">
           {t.tapHint}
@@ -1431,16 +1587,36 @@ function MushafReader({
           <button type="button" onClick={() => setPanel("search")} aria-label={t.search} className={iconButton} style={plain} data-quran-open-search="">
             <Search size={18} />
           </button>
+          {/* The side Tafsir panel on or off (the same setting as in the settings), gold and marked while on. */}
+          <button
+            type="button"
+            onClick={() => setPageTafsirEnabled(!tafsirOn)}
+            aria-pressed={tafsirOn}
+            aria-label={t.pageTafsirShow}
+            title={`${t.pageTafsirShow} · ${tafsirOn ? t.pageTafsirOn : t.pageTafsirOff}`}
+            className={iconButton}
+            style={tafsirOn ? { color: "var(--color-gold)", background: "rgba(var(--color-gold-rgb), 0.16)" } : plain}
+            data-quran-page-tafsir-toggle={tafsirOn ? "on" : "off"}
+          >
+            <BookOpenText size={18} />
+          </button>
+          {/* The page-turn sound on or muted (the same setting as in the settings). */}
+          <button
+            type="button"
+            onClick={toggleTurnSound}
+            aria-pressed={turnSound}
+            aria-label={t.turnSound}
+            title={`${t.turnSound} · ${turnSound ? t.turnSoundOn : t.turnSoundOff}`}
+            className={iconButton}
+            style={turnSound ? { color: "var(--color-gold)", background: "rgba(var(--color-gold-rgb), 0.16)" } : plain}
+            data-quran-quick-turn-sound={turnSound ? "on" : "off"}
+          >
+            {turnSound ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          </button>
           {/* Turns the screen itself (the page stays upright): landscape reads the page at full width. */}
           <button type="button" onClick={onToggleLandscape} aria-pressed={landscape} aria-label={landscape ? t.portraitMode : t.landscapeMode} className={iconButton} style={landscape ? { color: "var(--color-gold)" } : plain} data-quran-quick-orientation={landscape ? "landscape" : "portrait"}>
             {landscape ? <RectangleVertical size={18} /> : <RectangleHorizontal size={18} />}
           </button>
-          <BasairEntryButton
-            onOpen={() => {
-              setSharing(false);
-              setTafsirVerse({ surah: position.surah, ayah: position.ayah });
-            }}
-          />
         </div>
         {/* The Mushaf's own divisions for this page: where it is in the Juz and Hizb, its number, and
             any quarter-hizb (۞) that begins on it. */}
@@ -1591,12 +1767,7 @@ function MushafReader({
                   type="button"
                   role="switch"
                   aria-checked={turnSound}
-                  onClick={() => {
-                    const next = !turnSound;
-                    setTurnSound(next);
-                    saveQuranTurnSound(next);
-                    if (next) playPageTurnSound();
-                  }}
+                  onClick={toggleTurnSound}
                   className="flex items-center justify-between gap-3 rounded-full px-3.5 py-2 text-[12.5px] font-semibold"
                   style={ring}
                   data-quran-turn-sound={turnSound ? "on" : "off"}
@@ -1606,6 +1777,28 @@ function MushafReader({
                     {t.turnSound}
                   </span>
                   <span style={{ color: turnSound ? "var(--color-primary)" : "var(--color-text-muted)" }}>{turnSound ? t.turnSoundOn : t.turnSoundOff}</span>
+                </button>
+                {/* The page's Tafsir beside it (lib/pageTafsir.ts): off by default. */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={tafsirOn}
+                  onClick={() => {
+                    const next = !tafsirOn;
+                    setPageTafsirEnabled(next);
+                    // Turned on: expanded. Turned off: the panel and its button go with the feature,
+                    // and its expanded/collapsed state is kept for when it is turned on again.
+                    if (next) setWordFloatOpen(true);
+                  }}
+                  className="flex items-center justify-between gap-3 rounded-full px-3.5 py-2 text-[12.5px] font-semibold"
+                  style={ring}
+                  data-quran-page-tafsir={tafsirOn ? "on" : "off"}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <BookOpenText size={15} />
+                    {t.pageTafsirShow}
+                  </span>
+                  <span style={{ color: tafsirOn ? "var(--color-primary)" : "var(--color-text-muted)" }}>{tafsirOn ? t.pageTafsirOn : t.pageTafsirOff}</span>
                 </button>
                 <button
                   type="button"

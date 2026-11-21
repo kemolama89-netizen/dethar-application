@@ -280,7 +280,7 @@ export function RemindersSettingsView({ onBack }: { onBack: () => void }) {
           </p>
         </Card>
 
-        <Card>
+        <Card data-tour="reminder-schedule">
           <div className="flex items-center justify-between gap-3">
             <label htmlFor="reminder-interval" className="text-[13px]" style={primaryText}>
               {t.interval}

@@ -130,7 +130,7 @@ export const featureGuideLabels: Record<"ar" | "en", GuideLabels> = {
         title: "رحلة القرآن",
         summary: "صفحة واحدة كل يوم، مع فائدتها من تفسير السعدي.",
         points: [
-          "من «بصائر» في صفحة القرآن الرئيسية، افتح «صفحة اليوم» لتقرأ آيتها وفائدتها.",
+          "في المصحف، اضغط مطوّلًا على آية ثم «عرض التفسير»، ومن أعلى شاشة التفسير افتح «صفحة اليوم» لتقرأ آيتها وفائدتها.",
           "تُحسب الصفحة مقروءة بعد فتحها قليلًا، والصفحة التالية غدًا.",
           "تقدّمك ودوراتك في الإعدادات ← الإحصائيات ← رحلة القرآن.",
           "«إشعار رحلة القرآن» يذكّرك بصفحة اليوم في وقت تختاره، والضغط عليه يفتحها.",
@@ -271,7 +271,7 @@ export const featureGuideLabels: Record<"ar" | "en", GuideLabels> = {
         title: "Qur'an Journey",
         summary: "One page a day, with its benefit from Tafsir al-Sa'di.",
         points: [
-          "In «Basa'ir» on the Qur'an home, open «Today's page» to read its verse and benefit.",
+          "In the Mushaf, long-press a verse, then «View Tafsir»; at the top of the Tafsir screen, open «Today's page» to read its verse and benefit.",
           "The page counts as read once it's been open briefly; the next page comes tomorrow.",
           "Your progress and rounds are in Settings → Statistics → Qur'an Journey.",
           "«Qur'an Journey notification» reminds you of today's page at a time you choose; tapping it opens the page.",

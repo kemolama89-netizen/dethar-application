@@ -35,6 +35,8 @@ import type { AdhanSection } from "./adhanVoiceRotation";
 import { adhanMuezzinName, getAdhanRecordingById } from "../data/adhanRecordings";
 import type { AdhanRecording } from "../data/adhanRecordings";
 import { adhanDownloadsReady, adhanFallbackId, adhanNativeSource, adhanOnDemand, onAdhanFilesChanged } from "./adhanDownloads";
+import { buildNextPrayerEntries, loadNextPrayerNotification } from "./nextPrayerNotification";
+import type { NextPrayerEntry } from "./nextPrayerNotification";
 
 /** How far ahead notifications are handed to native. */
 export const PRAYER_NOTIFICATION_DAYS = 30;
@@ -96,6 +98,8 @@ interface PrayerNotificationsPlugin {
   openExactAlarmSettings(): Promise<void>;
   /** Stops the adhan if it is playing now (the master switch turned off); adhkar are never touched. */
   stopAdhan(): Promise<void>;
+  /** The persistent "next prayer" notification (lib/nextPrayerNotification.ts): on with these prayers, or off. Replaces what was stored. */
+  setNextPrayer(options: { enabled: boolean; entries: NextPrayerEntry[] }): Promise<void>;
 }
 
 export const PrayerNotificationsNative = registerPlugin<PrayerNotificationsPlugin>("PrayerNotifications");
@@ -187,8 +191,20 @@ export function buildAdhanConfig(which: AdhanSection, language: Language = loadL
  * Idempotent.
  */
 export function syncPrayerNotifications(now: Date = new Date(), language?: Language): Promise<PrayerNotificationStatus | null> {
+  // The persistent next-prayer notification follows the same triggers, on its own (it never waits on, nor delays, the alerts).
+  void syncNextPrayerNotification(now, language).catch(() => {});
   // Tracked so exiting the app waits for it to reach native (lib/appExit.ts).
   return trackNativeSync(syncNow(now, language));
+}
+
+/**
+ * Hands native the persistent next-prayer notification's prayers (lib/nextPrayerNotification.ts), or
+ * turns it off. Idempotent; replaces what was stored. No-op off Android.
+ */
+export async function syncNextPrayerNotification(now: Date = new Date(), language?: Language): Promise<void> {
+  if (!isPrayerNotificationsAvailable()) return;
+  const enabled = loadNextPrayerNotification();
+  await trackNativeSync(PrayerNotificationsNative.setNextPrayer({ enabled, entries: enabled ? buildNextPrayerEntries(now, language) : [] }));
 }
 
 let unlistenAdhanFiles: (() => void) | null = null;

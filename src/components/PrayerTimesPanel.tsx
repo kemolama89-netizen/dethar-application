@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { MapPin, Bell, Headphones, Moon, MoonStar, Sunrise, Sun, CloudSun, Sunset } from "lucide-react";
 import { labels, prayerNames, prayerOrder } from "../data/content";
 import type { PrayerKey } from "../data/content";
@@ -18,6 +18,42 @@ import { useLargeText } from "../lib/useLargeText";
 import { homeDashboardLabels } from "../data/homeDashboardLabels";
 import { SceneArch } from "./SceneArch";
 import { WirdLamp } from "./HomeWirdLamps";
+
+/**
+ * The niche's sky (index.css): the next prayer's label and name rise from between the lamps into the open sky
+ * under the arch's crown — centred a fifth of the way down the niche, below the crown's narrow top. The pair stays in
+ * its cell (so the lamps keep their size); this only measures how far up the sky is, as --dithar-sky-lift,
+ * which the stylesheet uses. Measured again whenever the niche or the pair changes size.
+ */
+function useSkyLift() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const niche = ref.current;
+    if (!niche) return;
+    const place = () => {
+      const content = niche.querySelector<HTMLElement>(".dithar-niche__content");
+      const hero = niche.querySelector<HTMLElement>(".dithar-niche__hero");
+      const next = niche.querySelector<HTMLElement>(".dithar-niche__next");
+      if (!content || !hero || !next) return;
+      // The content's top padding is 0.62 × the crown's height (index.css .dithar-niche__content).
+      const crown = parseFloat(getComputedStyle(content).paddingTop) / 0.62;
+      const group = [...next.children].reduce((h, c) => h + (c as HTMLElement).offsetHeight, 0);
+      const skyTop = crown * 0.3; // below the crown's narrow point
+      // The pair's centre a fifth of the way down the niche (the reference's mark), never above skyTop.
+      const target = Math.max(skyTop, content.clientHeight * 0.2 - group / 2);
+      const lift = Math.round(hero.offsetTop - target);
+      // Not laid out (yet): keep the stylesheet's fallback.
+      if (Number.isFinite(lift)) niche.style.setProperty("--dithar-sky-lift", `${Math.max(0, lift)}px`);
+    };
+    place();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    observer?.observe(niche);
+    const next = niche.querySelector(".dithar-niche__next");
+    if (next) observer?.observe(next);
+    return () => observer?.disconnect();
+  }, []);
+  return ref;
+}
 import type { WirdLampSection, WirdLampState } from "./HomeWirdLamps";
 
 // The hero panel shows the active look's scene in an arch (SceneArch): the text in that niche is
@@ -181,6 +217,7 @@ export function PrayerTimesPanel({
   // The lamps: done today, or inside the session's own window (the same windows Audio Adhkar uses).
   const { activity } = useTodayActivity();
   const largeText = useLargeText();
+  const skyLift = useSkyLift();
   const sessionWindows = useMemo(() => {
     if (variant !== "hero") return null;
     const [year, month, day] = dayKey.split("-").map(Number);
@@ -263,7 +300,7 @@ export function PrayerTimesPanel({
 
         {/* The look's scene in an arch (components/SceneArch.tsx) — an architectural motif only: it shows
             no direction (the app doesn't calculate the Qibla). */}
-        <div className="dithar-niche" style={HERO_PANEL_VARS} data-large-text={largeText.large ? "" : undefined}>
+        <div ref={skyLift} className="dithar-niche" style={HERO_PANEL_VARS} data-large-text={largeText.large ? "" : undefined}>
           <span ref={largeText.probe} className="dithar-text-probe" style={{ fontSize: largeText.probeSize }} aria-hidden="true">
             x
           </span>

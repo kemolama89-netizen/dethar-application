@@ -24,6 +24,8 @@ export const prayerNotificationLabels = {
     notificationsAllow: "تفعيل الإشعارات",
     webOnly: "تنبيهات الصلاة متاحة في تطبيق أندرويد فقط.",
     diagnostics: "سجل الجدولة (للاختبار)",
+    nextPrayer: "إشعار الصلاة القادمة",
+    nextPrayerHint: "إشعار ثابت هادئ بالصلاة القادمة ووقتها والوقت المتبقي، دون صوت أو اهتزاز. يظهر على شاشة القفل حسب إعدادات أندرويد.",
   },
   en: {
     row: "Prayer Notifications",
@@ -49,5 +51,7 @@ export const prayerNotificationLabels = {
     notificationsAllow: "Turn on notifications",
     webOnly: "Prayer notifications are available in the Android app only.",
     diagnostics: "Schedule log (for testing)",
+    nextPrayer: "Next prayer notification",
+    nextPrayerHint: "A quiet, persistent notification with the next prayer, its time and the time left — no sound or vibration. Shown on the lock screen as your Android settings allow.",
   },
 };

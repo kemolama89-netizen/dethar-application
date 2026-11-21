@@ -38,7 +38,7 @@ export const quranJourneyLabels = {
     pastDays: "الأيام السابقة",
     showAll: (n: number) => `عرض الكل (${n})`,
     showLess: "عرض أقل",
-    notStarted: "لم تبدأ الرحلة بعد. افتح «صفحة اليوم» في بصائر لتبدأ.",
+    notStarted: "لم تبدأ الرحلة بعد. افتح «صفحة اليوم» من أعلى شاشة التفسير لتبدأ.",
     // The daily notification (lib/quranJourneyNotify.ts): the page and the verse only, never the Tafsir's words.
     noticeTitle: (page: string, total: string) => `رحلة القرآن: الصفحة ${page} من ${total}`,
     noticeBody: (surah: string, ayah: string) => `فائدة اليوم من تفسير السعدي على سورة ${surah}، الآية ${ayah}. اضغط لقراءتها.`,
@@ -59,7 +59,7 @@ export const quranJourneyLabels = {
     nextTomorrow: (page: string, ref: string) => `غدًا: الصفحة ${page}، ${ref}`,
     blocked: "الإشعارات متوقفة لدِثار في إعدادات الجهاز، فلن يصلك الإشعار.",
     openSettings: "فتح إعدادات الإشعارات",
-    webOnly: "الإشعار متاح في تطبيق أندرويد فقط؛ يمكنك فتح «صفحة اليوم» من بصائر.",
+    webOnly: "الإشعار متاح في تطبيق أندرويد فقط؛ يمكنك فتح «صفحة اليوم» من أعلى شاشة التفسير.",
   },
   en: {
     todayPage: "Today's page",
@@ -93,7 +93,7 @@ export const quranJourneyLabels = {
     pastDays: "Previous days",
     showAll: (n: number) => `Show all (${n})`,
     showLess: "Show less",
-    notStarted: "The journey hasn't started yet. Open “Today's page” in Basa'ir to begin.",
+    notStarted: "The journey hasn't started yet. Open “Today's page” at the top of the Tafsir screen to begin.",
     noticeTitle: (page: string, total: string) => `Qur'an Journey: page ${page} of ${total}`,
     noticeBody: (surah: string, ayah: string) => `Today's insight from Tafsir al-Sa'di, on ${surah}, verse ${ayah}. Tap to read it.`,
     settingsRow: "Qur'an Journey notification",
@@ -112,6 +112,6 @@ export const quranJourneyLabels = {
     nextTomorrow: (page: string, ref: string) => `Tomorrow: page ${page}, ${ref}`,
     blocked: "Notifications are turned off for DITHAR in the device settings, so the notification won't arrive.",
     openSettings: "Open notification settings",
-    webOnly: "The notification is available in the Android app only; you can open “Today's page” from Basa'ir.",
+    webOnly: "The notification is available in the Android app only; you can open “Today's page” from the top of the Tafsir screen.",
   },
 } as const;

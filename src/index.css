@@ -1040,6 +1040,25 @@ html[data-look="sunset"] .dithar-scene-arch__image {
   text-align: center;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
 }
+/* In every look the next prayer rises from between the lamps into the sky under the crown — the label and
+   name centred a fifth of the way down the niche (PrayerTimesPanel measures how far: --dithar-sky-lift).
+   Moved only: it stays in its cell, so the row keeps its size and the lamps, countdown and cards stay put.
+   Not where it has a row of its own (large text, very narrow), below. */
+html[data-look] .dithar-niche:not([data-large-text]) .dithar-niche__next {
+  justify-content: flex-start;
+  padding-bottom: 0;
+  transform: translateY(calc(-1 * var(--dithar-sky-lift, 18px)));
+  /* Night and Sunset: dark skies (and Night's dome), so ivory as before, held off the photo by a firmer shadow. */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 14px rgba(0, 0, 0, 0.6);
+}
+/* Classic and Nature: light skies (golden haze; blue sky and clouds) — the identity's navy over a soft ivory halo. */
+:is(html[data-look="classic"], html[data-look="nature"]) .dithar-niche:not([data-large-text]) .dithar-niche__next {
+  color: #12213f;
+  text-shadow: 0 0 10px rgba(242, 233, 218, 0.85), 0 0 2px rgba(242, 233, 218, 0.9);
+}
+:is(html[data-look="classic"], html[data-look="nature"]) .dithar-niche:not([data-large-text]) .dithar-niche__label {
+  opacity: 0.85;
+}
 .dithar-niche__label {
   font-size: clamp(11px, 3.7cqi, 13.5px);
   font-weight: 500;
@@ -1104,6 +1123,16 @@ html[data-look="sunset"] .dithar-scene-arch__image {
   .dithar-niche__next {
     grid-column: 1 / -1;
     grid-row: 1;
+  }
+  /* Its own row here: not raised into the sky — it sits low, over the dark shading, in ivory as before
+     (same specificity as the rules above, so these win). */
+  html[data-look] .dithar-niche:not([data-large-text]) .dithar-niche__next,
+  :is(html[data-look="classic"], html[data-look="nature"]) .dithar-niche:not([data-large-text]) .dithar-niche__next {
+    justify-content: flex-end;
+    padding-bottom: 4px;
+    transform: none;
+    color: inherit;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
   }
 }
 /* Six times won't share a row this narrow: two even rows of three, never five and one. */
@@ -1466,6 +1495,10 @@ html[data-look="sunset"] .dithar-scene-arch__image {
     0 0 0 2px var(--color-gold),
     0 0 0 9999px rgba(18, 33, 63, 0.6);
   transition: top 220ms ease, left 220ms ease, width 220ms ease, height 220ms ease;
+}
+.dithar-tour__veil {
+  /* The same dimming as around the ring, for a centred note or while the next control is on its way. */
+  background: rgba(18, 33, 63, 0.6);
 }
 .dithar-tour__card {
   width: min(420px, calc(100vw - 32px));

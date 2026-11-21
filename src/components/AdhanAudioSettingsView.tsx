@@ -176,7 +176,7 @@ export function AdhanAudioSettingsView({ onBack }: { onBack: () => void }) {
 
     return (
       <section className="flex flex-col gap-3" data-adhan-section={which}>
-        <div className="px-1">
+        <div className="px-1" data-tour={`adhan-head-${which}`}>
           <h2 className="text-[15px] font-bold" style={{ color: "var(--color-text-primary)" }}>
             {title}
           </h2>
@@ -185,7 +185,7 @@ export function AdhanAudioSettingsView({ onBack }: { onBack: () => void }) {
           </p>
         </div>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5" data-tour={`adhan-modes-${which}`}>
           <p className="px-1 text-[12.5px] font-semibold" style={{ color: "var(--color-text-muted)" }}>
             {t.playback}
           </p>
@@ -206,7 +206,7 @@ export function AdhanAudioSettingsView({ onBack }: { onBack: () => void }) {
           )}
         </div>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5" data-tour={`adhan-rotate-${which}`}>
           <OptionRow label={t.rotate} selected={rotating} onSelect={() => updateRotation(setAdhanRotationEnabled(which, !rotating))} />
           <p className="px-1 text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>
             {!rotating ? t.rotateHint : previewPlaying ? t.nowPlaying(recording.name[language]) : t.nextVoice(recording.name[language])}
@@ -231,7 +231,7 @@ export function AdhanAudioSettingsView({ onBack }: { onBack: () => void }) {
         )}
 
         <div className="flex flex-col gap-1.5" data-adhan-voices={rotating ? "rotation" : "single"}>
-          <p className="px-1 text-[12.5px] font-semibold" style={{ color: "var(--color-text-muted)" }}>
+          <p className="px-1 text-[12.5px] font-semibold" style={{ color: "var(--color-text-muted)" }} data-tour={`adhan-voices-label-${which}`}>
             {rotating ? t.rotationVoices : t.voice}
           </p>
           {onDemand && rotating && (

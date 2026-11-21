@@ -52,8 +52,14 @@ export function useScreenNavigation<S extends string>(root: S) {
         guardActiveRef.current = true;
       } else if (!wanted && guardActiveRef.current) {
         guardActiveRef.current = false;
-        swallowPopsRef.current += 1;
-        window.history.back();
+        // Only step back off our own guard entry. When an overlay closes and another opens at once
+        // (the launch Hadith, then the guided tour), the browser can finish the first step back after
+        // the new guard was pushed, leaving the app on its own entry: stepping back from there would
+        // leave the app (to the previous site, or a blank page).
+        if ((window.history.state as { ditharBackGuard?: boolean } | null)?.ditharBackGuard) {
+          swallowPopsRef.current += 1;
+          window.history.back();
+        }
       }
     },
     [native],
