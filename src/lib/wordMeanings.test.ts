@@ -4,7 +4,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { TOTAL_PAGES, pageVerses } from "./quranMeta";
 import { QURAN_VERSES } from "./quranText";
-import page22 from "../../prototypes/word-margin/page-022.json";
+// The one-page development prototype lives in prototypes/, which is local only (never committed): its
+// tests run where it exists and are skipped elsewhere (CI, a clean checkout).
+const prototypePages = import.meta.glob<{ default: unknown }>("../../prototypes/word-margin/page-022.json", { eager: true });
+const page22: unknown = Object.values(prototypePages)[0]?.default ?? null;
 import {
   arabicSkeleton,
   entryBand,
@@ -195,7 +198,7 @@ describe("the floating list's width", () => {
 
 describe("checking a meanings dataset against the Mushaf", () => {
   const ref = { pageVerses, verseText: (s: number, a: number) => QURAN_VERSES[s - 1]?.[a - 1] };
-  const proto = parsePageWordMeanings(page22)!;
+  const proto = page22 ? parsePageWordMeanings(page22) : null;
   // A page's own words, read from the app's Qur'an text (never typed here); meanings are placeholders.
   const w = (s: number, a: number, n: number) => QURAN_VERSES[s - 1][a - 1].split(" ")[n - 1];
   const page = (entries: PageWordMeanings["entries"], p = 22): PageWordMeanings => ({ page: p, source: { titleAr: "اختبار" }, lineBounds: bounds, entries });
@@ -216,13 +219,13 @@ describe("checking a meanings dataset against the Mushaf", () => {
     expect(QURAN_VERSES.reduce((n, v) => n + v.length, 0)).toBe(6236);
   });
 
-  it("accepts the one page there is (22): every headword spells the very words it points to, on that page", () => {
-    expect(wordMeaningsProblems(proto, 22, ref)).toEqual([]);
-    expect(proto.entries).toHaveLength(18);
+  it.skipIf(!proto)("accepts the one page there is (22): every headword spells the very words it points to, on that page", () => {
+    expect(wordMeaningsProblems(proto!, 22, ref)).toEqual([]);
+    expect(proto!.entries).toHaveLength(18);
   });
 
-  it("compares spellings by their letters only", () => {
-    expect(arabicSkeleton(w(2, 142, 2))).toBe(arabicSkeleton(proto.entries[0].headword));
+  it.skipIf(!proto)("compares spellings by their letters only", () => {
+    expect(arabicSkeleton(w(2, 142, 2))).toBe(arabicSkeleton(proto!.entries[0].headword));
   });
 
   it("rejects an entry whose verse is not on the page", () => {
@@ -250,11 +253,14 @@ describe("checking a meanings dataset against the Mushaf", () => {
     const none = wordMeaningsCoverage(() => null, TOTAL_PAGES, ref);
     expect(none).toMatchObject({ pages: 604, covered: [], entries: 0 });
     expect(none.missing).toHaveLength(604);
-    const one = wordMeaningsCoverage((p) => (p === 22 ? proto : null), TOTAL_PAGES, ref);
-    expect(one.covered).toEqual([22]);
-    expect(one.entries).toBe(18);
-    expect(one.missing).toHaveLength(603);
-    expect(one.rejected).toEqual([]);
+    // With the local prototype page (where it exists): one page covered.
+    if (proto) {
+      const one = wordMeaningsCoverage((p) => (p === 22 ? proto : null), TOTAL_PAGES, ref);
+      expect(one.covered).toEqual([22]);
+      expect(one.entries).toBe(18);
+      expect(one.missing).toHaveLength(603);
+      expect(one.rejected).toEqual([]);
+    }
     const bad = wordMeaningsCoverage((p) => (p === 22 ? page([e(2, 146, 1)]) : null), TOTAL_PAGES, ref);
     expect(bad.covered).toEqual([]);
     expect(bad.rejected[0].page).toBe(22);
