@@ -22,6 +22,7 @@ import {
 } from "../theme/looks";
 import type { AutoDark, CustomWallpaper, LookId, LookSettings, WallpaperChoice, WallpaperId } from "../theme/looks";
 import { BackgroundCropper } from "./BackgroundCropper";
+import { LOOK_NAMES } from "../data/lookNames";
 
 // Settings → Appearance → «تخصيص المظهر» (public/reference/Dithar App Theme
 // Showcase.png, its right-hand panel): the four themes, the Home wallpaper
@@ -47,7 +48,7 @@ const labels = {
     custom: "خلفية مخصصة",
     themeWallpaper: "حسب السمة",
     storageFull: "تعذّر حفظ الصورة: لا توجد مساحة كافية على الجهاز.",
-    look: { classic: "كلاسيكي", night: "ليلي", nature: "طبيعة", sunset: "غروب" } as Record<LookId, string>,
+    look: LOOK_NAMES.ar,
     wall: { classic: "كلاسيكي", night: "ليلي", nature: "طبيعة", sunset: "غروب", sea: "بحر", mosque: "مسجد", flowers: "ورود" } as Record<WallpaperId, string>,
     dark: { off: "إيقاف", device: "حسب الجهاز", time: "حسب الوقت" } as Record<AutoDark, string>,
     seeThrough: "شفافة",
@@ -68,7 +69,7 @@ const labels = {
     custom: "Your photo",
     themeWallpaper: "Theme's own",
     storageFull: "The photo couldn't be saved: not enough space on this device.",
-    look: { classic: "Classic", night: "Night", nature: "Nature", sunset: "Modern Sunset" } as Record<LookId, string>,
+    look: LOOK_NAMES.en,
     wall: { classic: "Classic", night: "Night", nature: "Nature", sunset: "Sunset", sea: "Sea", mosque: "Mosque", flowers: "Flowers" } as Record<WallpaperId, string>,
     dark: { off: "Off", device: "Follow device", time: "By time of day" } as Record<AutoDark, string>,
     seeThrough: "See-through",

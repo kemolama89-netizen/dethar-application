@@ -92,7 +92,7 @@ const ALL: PrayerKey[] = ["fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha"];
 
 describe("reference fixtures", () => {
   it("every fixture names its authority and source and has rows", () => {
-    expect(Object.keys(FIXTURES)).toHaveLength(11);
+    expect(Object.keys(FIXTURES)).toHaveLength(12);
     for (const [file, table] of Object.entries(FIXTURES)) {
       expect(table.authority, file).toBeTruthy();
       expect(table.source, file).toMatch(/^https?:\/\//);
@@ -194,5 +194,42 @@ describe("Jordan — Ministry of Awqaf, Amman (10 archived days, Dec 2025)", () 
     expect(stats.shuruq.max).toBeLessThanOrEqual(8);
     expect(stats.maghrib.max).toBeLessThanOrEqual(-5);
     expect(stats.maghrib.min).toBeGreaterThanOrEqual(-8);
+  });
+});
+
+// Kuwait: the Al-Ojeiri Scientific Center's Al-Ajeery calendar — the calendar the center describes as the
+// country's official one for timings (a 2006 Cabinet decision is reported, not seen). NOT a Ministry of
+// Awqaf publication: the Ministry's site has no table. 32 dates of 2026, each copied from the center's own
+// calendar page for that date (fixture notes). The page names no city or method, so the comparison uses
+// the app's Kuwait City coordinates and Asia/Kuwait — the same as the Prayer Times card for Kuwait.
+//
+// Methodology and result (audit of 2026-11-26): every one of the 192 times (32 days x 6) is compared to the
+// minute through calculatePrayerDay. 137 match exactly; every other is exactly 1 minute off, in either
+// direction, changing sign with the season. The angles (18°/17.5° fit best), the standard Asr rule, the
+// coordinates and nearest-minute rounding are all supported by the table; the 1-minute differences come
+// from a sub-minute difference in how the sun's position is computed, which the center does not document.
+// So nothing is "corrected" — this pins the profile at ±1 min, and at no fewer exact matches than today.
+describe("Kuwait — Al-Ojeiri Scientific Center (Al-Ajeery calendar), Kuwait City, 32 dates of 2026", () => {
+  const table = load("kuwait-alojeiri-kuwaitcity-2026.json");
+  const { stats, days } = compare(table);
+  it("compares 32 dates x 6 times = 192 official times", () => {
+    expect(days).toBe(32);
+    expect(days * ALL.length).toBe(192);
+  });
+  it.each(ALL)("%s is never more than 1 minute from the calendar", (key) => {
+    expect(stats[key].maxAbs).toBeLessThanOrEqual(1);
+    expect(stats[key].withinOne).toBe(1);
+  });
+  it("matches at least 137 of the 192 times to the minute (the audited result)", () => {
+    const exact = ALL.reduce((n, key) => n + Math.round(stats[key].exact * days), 0);
+    expect(exact).toBeGreaterThanOrEqual(137);
+  });
+  it("Dhuhr (true noon, no offset) is the closest: at least 29 of 32 exact", () => {
+    expect(Math.round(stats.dhuhr.exact * days)).toBeGreaterThanOrEqual(29);
+  });
+  it("records its source honestly: the center's own calendar, not a Ministry table", () => {
+    expect(table.authority).toMatch(/Al-Ojeiri/);
+    expect(table.source).toMatch(/^https:\/\/alojeiri\.com\//);
+    expect((table as unknown as { notes: string }).notes).toMatch(/NOT a Ministry of Awqaf publication/);
   });
 });

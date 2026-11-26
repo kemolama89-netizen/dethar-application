@@ -1,4 +1,4 @@
-// Settings → التذكيرات والودجت: dua / hadith / dhikr-virtue / poetry reminders, the
+// Settings → التذكيرات (and ودجت الشاشة الرئيسية): dua / hadith / dhikr-virtue / poetry reminders, the
 // home-screen widget's content and background, and the full-screen
 // reflection. One store, independent of every Audio Adhkar setting.
 //

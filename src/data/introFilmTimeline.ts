@@ -7,24 +7,30 @@ import { adhanAudioUrl } from "../lib/adhanAudio";
 
 export type IntroScene = { id: IntroSceneId; ms: number };
 
-// About 70 seconds: the three original scenes, then the app's features, then the closing.
+// About 106 seconds: the three original scenes, then the app's features, then the closing. Each scene
+// stays about a fifth longer than in the first edition (its animations keep their timing; the extra time
+// is a quiet hold at the end), so its sentence can be read in full before the next arrives.
 export const SCENES: IntroScene[] = [
-  { id: "opening", ms: 4800 },
-  { id: "prayer", ms: 5000 },
-  { id: "quran", ms: 5600 },
-  { id: "tafsir", ms: 3900 },
-  { id: "journey", ms: 3700 },
-  { id: "adhan", ms: 4100 },
-  { id: "audio", ms: 7800 },
-  { id: "written", ms: 3800 },
-  { id: "tasbeeh", ms: 3900 },
-  { id: "floating", ms: 4400 },
-  { id: "widget", ms: 3900 },
-  { id: "notify", ms: 3700 },
-  { id: "daysoff", ms: 3800 },
-  { id: "stats", ms: 3600 },
-  { id: "looks", ms: 3900 },
-  { id: "closing", ms: 4000 },
+  { id: "opening", ms: 5600 },
+  { id: "prayer", ms: 6000 },
+  { id: "quran", ms: 6600 },
+  { id: "tafsir", ms: 4800 },
+  { id: "pageTafsir", ms: 5400 },
+  { id: "journey", ms: 4600 },
+  { id: "adhan", ms: 5000 },
+  { id: "audio", ms: 9200 },
+  { id: "written", ms: 4700 },
+  { id: "tasbeeh", ms: 4800 },
+  { id: "floating", ms: 5300 },
+  { id: "widget", ms: 4800 },
+  { id: "favorites", ms: 5200 },
+  { id: "notify", ms: 4600 },
+  { id: "lockscreen", ms: 5600 },
+  { id: "daysoff", ms: 4700 },
+  { id: "stats", ms: 4500 },
+  { id: "looks", ms: 4800 },
+  { id: "search", ms: 5600 },
+  { id: "closing", ms: 4800 },
 ];
 
 /** When the Mushaf's page turns (ms from the scene's start) — the animation and its paper sound. */
@@ -57,6 +63,7 @@ export const SCENE_SOUNDS: Partial<Record<IntroSceneId, IntroCue[]>> = {
     { at: PAGE_TURN_AT, pageTurn: true },
   ],
   tafsir: [{ at: 1500, touch: "tap" }],
+  pageTafsir: [{ at: 2400, touch: "tap" }],
   journey: [{ at: 1300, touch: "tap" }],
   adhan: [
     { at: 850, touch: "switch" },
@@ -75,7 +82,10 @@ export const SCENE_SOUNDS: Partial<Record<IntroSceneId, IntroCue[]>> = {
   tasbeeh: [...counts(700, 9, 200), { at: 2400, touch: "switch" }],
   floating: [{ at: 700, touch: "tap" }, { at: 2000, touch: "tap" }, { at: 3300, touch: "tap" }],
   widget: [{ at: 1400, touch: "count" }, { at: 2800, touch: "tap" }],
+  favorites: [{ at: 1300, touch: "tap" }],
   notify: [{ at: 1850, touch: "switch" }],
+  lockscreen: [{ at: 3500, touch: "tap" }],
   daysoff: [{ at: 850, touch: "tap" }, { at: 1150, touch: "tap" }],
   looks: [{ at: 400, touch: "count" }, { at: 1000, touch: "count" }, { at: 1600, touch: "count" }, { at: 2200, touch: "count" }],
+  search: [{ at: 600, touch: "tap" }, { at: 3100, touch: "tap" }],
 };

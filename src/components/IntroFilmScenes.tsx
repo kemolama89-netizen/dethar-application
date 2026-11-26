@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Bell, BookOpen, Check, Headphones, Mic, Pause, Share2 } from "lucide-react";
+import { AlarmClock, Bell, BookOpen, Check, Headphones, Heart, Mic, Pause, Search, Share2 } from "lucide-react";
 import { introFilmLabels } from "../data/introFilmLabels";
 import type { IntroSceneId } from "../data/introFilmLabels";
 import { quranLabels } from "../data/quranLabels";
@@ -10,7 +10,10 @@ import { ADHAN_MUEZZINS } from "../data/adhanRecordings";
 import { homeDashboardLabels } from "../data/homeDashboardLabels";
 import { settingsLabels } from "../data/settings";
 import { prayerNotificationLabels } from "../data/prayerNotificationLabels";
-import { reminderLabels, summaryLabels, timedContentLabels } from "../data/reminderLabels";
+import { favoritesLabels, reminderLabels, summaryLabels, timedContentLabels } from "../data/reminderLabels";
+import { globalSearchLabels } from "../data/globalSearchLabels";
+import { NEXT_PRAYER_NOTICE_LABELS } from "../lib/nextPrayerNotification";
+import { labels as appLabels, prayerNames } from "../data/content";
 import { weeklyScheduleLabels } from "../data/scheduleLabels";
 import { archThumbUrl, wallpaperThumbUrl } from "../theme/looks";
 import type { LookId } from "../theme/looks";
@@ -528,11 +531,180 @@ function LooksScene({ lang }: { lang: Lang }) {
   );
 }
 
+// ---- 5 · The page's Tafsir and the choice of Tafsir -------------------------------------------------
+// The printed page with the page's Tafsir panel beside it (components/MushafPageTafsir.tsx, its own title),
+// then the choice under a verse (lib/tafsirMode.ts): al-Sa'di, al-Muyassar, or both — «كلاهما» is tapped.
+function PageTafsirScene({ lang }: { lang: Lang }) {
+  const q = quranLabels[lang];
+  const b = basairLabels[lang];
+  const modes = [b.saadiShort, b.muyassarShort, b.bothShort];
+  return (
+    <div className="mini-wrap">
+      <div className="mini-reader mini-reader--panel intro-rise" style={at(0.1)}>
+        <img src={PAGE} alt="" className="mini-reader__page" draggable={false} />
+        <div className="mini-card mini-sidepanel intro-rise" style={at(0.9)}>
+          <b className="mini-title">{q.pageTafsir}</b>
+          <Lines n={4} />
+        </div>
+      </div>
+      <div className="mini-card intro-rise" style={at(1.7)}>
+        <span className="mini-muted">{b.tafsirChoice}</span>
+        <span className="mini-swap mini-swap--block">
+          <Phase to={2.4}>
+            <span className="mini-segments">
+              {modes.map((m, i) => (
+                <span key={m} className={i === 0 ? "is-picked" : ""}>
+                  {m}
+                </span>
+              ))}
+            </span>
+          </Phase>
+          <Phase from={2.4}>
+            <span className="mini-segments">
+              {modes.map((m, i) => (
+                <span key={m} className={i === 2 ? "is-picked" : ""}>
+                  {m}
+                </span>
+              ))}
+            </span>
+          </Phase>
+        </span>
+        <span className="mini-relative mini-tap-end">
+          <Tap t={2.3} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// ---- 15 · The next prayer on the lock screen ------------------------------------------------------
+// The optional persistent notification (Settings → تنبيهات الصلاة → إشعار الصلاة القادمة), as Android draws
+// it on the lock screen: its fields are the real ones (android/.../NextPrayerOngoing.kt) — the system's
+// alarm-clock icon, the app's name, Android's countdown to the prayer in the header — and its title and
+// text are the notification's own words (NEXT_PRAYER_NOTICE_LABELS), for an example Asr at 15:12 seen at
+// 14:47. The countdown ticks by the second, as Android's does; a tap opens the prayer times.
+function LockScreenScene({ lang }: { lang: Lang }) {
+  const t = introFilmLabels[lang].mini;
+  const words = NEXT_PRAYER_NOTICE_LABELS[lang];
+  const asr = prayerNames[lang].asr;
+  const ticks = ["25:00", "24:59", "24:58", "24:57", "24:56", "24:55"];
+  return (
+    <div className="mini-wrap">
+      <div className="mini-phone mini-phone--lock intro-rise" style={at(0.1)}>
+        <span className="mini-lock__clock" dir="ltr">{t.lockClock}</span>
+        <span className="mini-lock__date">{t.lockDate}</span>
+        <div className="mini-lock__notice mini-relative intro-rise" style={at(0.9)}>
+          <span className="mini-lock__head">
+            <AlarmClock size={11} aria-hidden="true" />
+            <span>{appLabels[lang].appName}</span>
+            <span aria-hidden="true">·</span>
+            <span className="mini-swap mini-lock__timer" dir="ltr">
+              {ticks.map((tick, i) => (
+                <Phase key={tick} from={i === 0 ? 0 : 1.2 + (i - 1) * 1} to={i === ticks.length - 1 ? undefined : 1.2 + i * 1}>
+                  {tick}
+                </Phase>
+              ))}
+            </span>
+          </span>
+          <b className="mini-lock__title">{words.title(asr, t.adhanAt)}</b>
+          <span className="mini-lock__text">{words.text(asr)}</span>
+          <Tap t={3.5} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---- 13 · Favorites ----------------------------------------------------------------------------------
+// The widget's heart (the reminders' own) is tapped and fills; the dua is then kept in «المفضلة».
+function FavoritesScene({ lang }: { lang: Lang }) {
+  const t = introFilmLabels[lang].mini;
+  const f = favoritesLabels[lang];
+  return (
+    <div className="mini-wrap">
+      <div className="mini-widget mini-widget--card intro-rise" style={at(0.1)}>
+        <span className="mini-gold">{t.dua}</span>
+        <Lines n={3} />
+        <span className="mini-heart mini-relative">
+          <span className="mini-swap">
+            <Phase to={1.3}>
+              <Heart size={15} aria-hidden="true" />
+            </Phase>
+            <Phase from={1.3}>
+              <Heart size={15} fill="currentColor" aria-hidden="true" />
+            </Phase>
+          </span>
+          <Tap t={1.2} />
+        </span>
+        <span className="mini-widget__brand">{t.widgetTitle}</span>
+      </div>
+      <div className="mini-card intro-rise" style={at(2.1)}>
+        <b className="mini-title">
+          <Heart size={13} aria-hidden="true" /> {f.pageTitle}
+        </b>
+        <Row label={<span className="mini-gold">{t.dua}</span>} d={2.4}>
+          <Lines n={1} short />
+        </Row>
+        <Row label={<span className="mini-gold">{t.hadith}</span>} d={2.6}>
+          <Lines n={1} short />
+        </Row>
+      </div>
+    </div>
+  );
+}
+
+// ---- 18 · Search ---------------------------------------------------------------------------------------
+// Global search (components/GlobalSearchScreen.tsx): the microphone listens, the words arrive in the field,
+// the filters and the results follow. A plain word is searched, and results are drawn as blank lines — no
+// verse or dhikr text. The result groups are the ones that word really finds in each language.
+function SearchScene({ lang }: { lang: Lang }) {
+  const g = globalSearchLabels[lang];
+  const word = lang === "ar" ? "الصلاة" : "prayer";
+  const groups = lang === "ar" ? (["quran", "tafsir"] as const) : (["adhkar", "settings"] as const);
+  return (
+    <div className="mini-wrap">
+      <div className="mini-card mini-search intro-rise" style={at(0.1)}>
+        <Search size={13} aria-hidden="true" className="mini-search__icon" />
+        <span className="mini-swap mini-search__text">
+          <Phase to={1.7} className="mini-muted">{g.voice.listening}</Phase>
+          <Phase from={1.7}>{word}</Phase>
+        </span>
+        <span className="mini-search__mic mini-relative">
+          <Mic size={13} aria-hidden="true" />
+          <Tap t={0.6} />
+        </span>
+      </div>
+      <div className="mini-chips intro-rise" style={at(2)}>
+        {(["all", ...groups] as const).map((c, i) => (
+          <span key={c} className={`mini-chip ${i === 0 ? "is-gold" : ""}`}>
+            {c === "all" ? g.all : g.categories[c]}
+          </span>
+        ))}
+      </div>
+      {groups.map((c, i) => (
+        <div key={c} className="mini-card intro-rise mini-relative" style={at(2.5 + i * 0.3)}>
+          <span className="mini-gold">{g.categories[c]}</span>
+          <Lines n={2} short />
+          {i === 0 && <Tap t={3.1} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The scene's miniature, or null for the three original scenes and the closing (IntroFilm draws those). */
 export function FeatureScene({ id, lang, dir }: { id: IntroSceneId; lang: Lang; dir: "rtl" | "ltr" }) {
   switch (id) {
     case "tafsir":
       return <TafsirScene lang={lang} />;
+    case "pageTafsir":
+      return <PageTafsirScene lang={lang} />;
+    case "favorites":
+      return <FavoritesScene lang={lang} />;
+    case "lockscreen":
+      return <LockScreenScene lang={lang} />;
+    case "search":
+      return <SearchScene lang={lang} />;
     case "journey":
       return <JourneyScene lang={lang} />;
     case "adhan":

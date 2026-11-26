@@ -21,7 +21,7 @@ import type { PluginListenerHandle } from "@capacitor/core";
 import type { Language } from "../theme/LanguageContext";
 import { labels, prayerNames } from "../data/content";
 import { formatPrayerTime } from "./prayerTimes";
-import { knownPrayerLocation, upcomingAdhanTimes } from "./prayerSchedule";
+import { knownPrayerLocation, upcomingPrayerTimes } from "./prayerSchedule";
 import { holidayDayStarts, holidayStartOn, subscribeWeeklySchedule } from "./weeklySchedule";
 import { loadPrayerReminderSettings, savePrayerReminderSettings } from "./prayerReminderSettings";
 import type { PrayerReminderSettings } from "./prayerReminderSettings";
@@ -43,10 +43,8 @@ export const PRAYER_NOTIFICATION_DAYS = 30;
 
 export interface PrayerNotificationEntry {
   prayer: string;
-  /** When it is delivered (and its adhan plays), epoch millis: the prayer time, or that weekday's later Adhan time. */
+  /** When it is delivered (and its adhan plays), epoch millis: the prayer time. */
   at: number;
-  /** The prayer time itself, epoch millis — its identity: native posts each prayer once, so moving a delayed Adhan never repeats it. */
-  prayerAt: number;
   title: string;
   body: string;
   /** Show the notification (false: the entry is only there for its adhan). */
@@ -133,16 +131,14 @@ export function buildPrayerNotifications(
   const beforeHolidayStart = (at: number) => at < (holidayStartOn(at, location.timezone, holidayStarts) ?? at);
   const t = labels[language];
   const notifies = (prayer: keyof PrayerReminderSettings["prayers"]) => settings.prayers[prayer];
-  return upcomingAdhanTimes(now, location, days)
+  return upcomingPrayerTimes(now, location, days)
     .filter(({ prayer, at }) => (notifies(prayer) || autoPlay[sectionOf(prayer)]) && at > now.getTime() && !beforeHolidayStart(at))
-    .map(({ prayer, at, prayerAt }) => {
+    .map(({ prayer, at }) => {
       const name = prayerNames[language][prayer];
-      // The title keeps the prayer's own time, also when that weekday's Adhan is set later.
-      const time = formatPrayerTime(new Date(prayerAt), location.timezone);
+      const time = formatPrayerTime(new Date(at), location.timezone);
       return {
         prayer,
         at,
-        prayerAt,
         title: t.prayerNotificationTitle.replace("{prayer}", name).replace("{time}", time),
         body: t.prayerReminderNotificationBody.replace("{prayer}", name),
         notify: notifies(prayer),

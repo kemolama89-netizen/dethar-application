@@ -17,7 +17,7 @@ import type { DailySlot } from "./dailyAzkarWindows";
 import type { NativePlaylistItem } from "./audioAdhkarNative";
 import { buildPrayerNotifications } from "./prayerNotifications";
 import type { PrayerReminderSettings } from "./prayerReminderSettings";
-import { upcomingAdhanTimes } from "./prayerSchedule";
+import { upcomingPrayerTimes } from "./prayerSchedule";
 
 const MIN = 60_000;
 const TZ = "Asia/Kuwait";
@@ -177,7 +177,7 @@ describe("prayer notifications and adhan on a holiday", () => {
   });
 
   it("the prayer-time source (and so the 30-minute adhkar pause) is not filtered", () => {
-    // adhanSuppression builds its windows from upcomingAdhanTimes, never from the notification list.
-    expect(upcomingAdhanTimes(NOW, location, 8).filter((t) => dayKey(t.at) === "Fri 16").map((t) => t.prayer)).toEqual(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
+    // adhanSuppression builds its windows from upcomingPrayerTimes, never from the notification list.
+    expect(upcomingPrayerTimes(NOW, location, 8).filter((t) => dayKey(t.at) === "Fri 16").map((t) => t.prayer)).toEqual(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
   });
 });

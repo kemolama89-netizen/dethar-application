@@ -206,11 +206,18 @@ export const CALCULATION_PROFILES: Readonly<Record<CalculationProfileId, Calcula
   },
 
   // Kuwait: Fajr 18°, Isha 17.5° — the convention adhan-js and AlAdhan both
-  // list for Kuwait. Not verified against the Ministry of Awqaf's tables
-  // (unreachable during research).
+  // list for Kuwait. No authority document states these angles, so the
+  // evidence stays "recognized-convention". Checked (2026-11-26) against the
+  // Al-Ojeiri Scientific Center's Al-Ajeery calendar — the calendar the center
+  // describes as Kuwait's official one; not a Ministry of Awqaf publication —
+  // on 32 dates of 2026: all 192 times within ±1 min, 137 exact; 18°/17.5°,
+  // the standard Asr and nearest rounding fit best, and the leftover 1-minute
+  // differences (both directions, seasonal) are not corrected (see
+  // __fixtures__/prayer-reference/kuwait-alojeiri-kuwaitcity-2026.json and
+  // calculationProfiles.reference.test.ts).
   kuwait: {
     id: "kuwait",
-    authority: "Kuwait convention (Ministry of Awqaf — unverified)",
+    authority: "Kuwait convention — checked against the Al-Ojeiri (Al-Ajeery) calendar, within ±1 min; method undocumented",
     evidence: "recognized-convention",
     derived: [],
     build: params(CalculationMethod.Kuwait),

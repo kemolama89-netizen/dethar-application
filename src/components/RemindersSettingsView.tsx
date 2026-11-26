@@ -24,11 +24,13 @@ import { AudioAdhkarNative, isAudioAdhkarNativeAvailable } from "../lib/audioAdh
 import { SpiritualReminderView } from "./SpiritualReminderView";
 import { BackgroundCropper } from "./BackgroundCropper";
 
-// Settings → التذكيرات والودجت: reminders (on/off, notifications on/off,
-// content kinds, interval, permitted period), the full-screen experience,
-// a content preview, the background of the widget and the experience, and
-// the home-screen widget — explained as distinct from notifications. Saving
-// notifies remindersSync.ts, which re-syncs native at once.
+// Settings → التذكيرات: reminders (on/off, notifications on/off, content
+// kinds, interval, permitted period), the full-screen experience and a
+// content preview. Settings → ودجت الشاشة الرئيسية (WidgetSettingsView): the
+// home-screen widget — explained as distinct from notifications — and the
+// background shared by the widget and the full-screen experience. Both pages
+// read and write the same reminder settings; saving notifies remindersSync.ts,
+// which re-syncs native at once.
 
 const CARD = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" };
 const INPUT_CLASS = "rounded-lg border px-2 py-1 text-[13px]";
@@ -155,29 +157,14 @@ function previewItems() {
   return REMINDER_CATEGORIES.map((c) => pool.find((i) => i.category === c)).filter((i) => i !== undefined);
 }
 
-export function RemindersSettingsView({ onBack }: { onBack: () => void }) {
+export function RemindersSettingsView({ onBack, onOpenWidget }: { onBack: () => void; onOpenWidget: () => void }) {
   const { language, dir } = useLanguage();
   const t = reminderLabels[language];
   const BackIcon = dir === "rtl" ? ChevronRight : ChevronLeft;
+  const ForwardIcon = dir === "rtl" ? ChevronLeft : ChevronRight;
   const [settings, setSettings] = useState<ReminderSettings>(() => loadReminderSettings());
-  const [custom, setCustom] = useState(() => loadCustomBackground());
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const [cropFile, setCropFile] = useState<File | null>(null);
-  const [imageError, setImageError] = useState(false);
-  const [widget, setWidget] = useState<{ count: number; pinSupported: boolean } | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   const native = isRemindersNativeAvailable();
-
-  useEffect(() => {
-    if (!native) return;
-    const refresh = () => void RemindersNative.getWidgetStatus().then(setWidget, () => setWidget(null));
-    refresh();
-    const onVisible = () => {
-      if (document.visibilityState === "visible") refresh();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [native]);
 
   function update(next: ReminderSettings) {
     setSettings(next);
@@ -197,38 +184,6 @@ export function RemindersSettingsView({ onBack }: { onBack: () => void }) {
     if (!hasAnyCategory(next)) return; // at least one kind stays on
     update(next);
   }
-
-  function setMode(mode: BackgroundMode) {
-    if (mode === "custom" && !custom) {
-      fileInput.current?.click();
-      return;
-    }
-    update({ ...settings, backgroundMode: mode });
-  }
-
-  function onCropped(dataUrl: string) {
-    setCropFile(null);
-    if (!saveCustomBackground(dataUrl)) {
-      setImageError(true);
-      return;
-    }
-    setImageError(false);
-    setCustom(loadCustomBackground());
-    update({ ...settings, backgroundMode: "custom" });
-  }
-
-  function removeCustom() {
-    clearCustomBackground();
-    setCustom(null);
-    update({ ...settings, backgroundMode: "auto" });
-  }
-
-  const radio = (mode: BackgroundMode, label: string) => (
-    <label className="flex cursor-pointer items-center gap-2 text-[13px]" style={primaryText}>
-      <input type="radio" name="reminder-background" checked={settings.backgroundMode === mode} onChange={() => setMode(mode)} style={{ accentColor: "var(--color-primary)" }} />
-      {label}
-    </label>
-  );
 
   return (
     <div className="flex flex-1 flex-col pb-4" data-reminders-settings="">
@@ -341,6 +296,113 @@ export function RemindersSettingsView({ onBack }: { onBack: () => void }) {
         ))}
       </Card>
 
+      <button
+        type="button"
+        onClick={onOpenWidget}
+        data-open-widget-settings=""
+        className="mt-3 flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-start"
+        style={CARD}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13.5px] font-semibold" style={primaryText}>
+            {t.background}
+          </span>
+          <span className="block text-[11.5px]" style={muted}>
+            {t.widgetTitle}
+          </span>
+        </span>
+        <ForwardIcon size={16} strokeWidth={1.8} className="shrink-0" style={muted} />
+      </button>
+
+      {previewId && <SpiritualReminderView itemId={previewId} onClose={() => setPreviewId(null)} />}
+    </div>
+  );
+}
+
+export function WidgetSettingsView({ onBack }: { onBack: () => void }) {
+  const { language, dir } = useLanguage();
+  const t = reminderLabels[language];
+  const BackIcon = dir === "rtl" ? ChevronRight : ChevronLeft;
+  const [settings, setSettings] = useState<ReminderSettings>(() => loadReminderSettings());
+  const [custom, setCustom] = useState(() => loadCustomBackground());
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [imageError, setImageError] = useState(false);
+  const [widget, setWidget] = useState<{ count: number; pinSupported: boolean } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const native = isRemindersNativeAvailable();
+
+  useEffect(() => {
+    if (!native) return;
+    const refresh = () => void RemindersNative.getWidgetStatus().then(setWidget, () => setWidget(null));
+    refresh();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [native]);
+
+  function update(next: ReminderSettings) {
+    setSettings(next);
+    saveReminderSettings(next);
+  }
+
+  function setMode(mode: BackgroundMode) {
+    if (mode === "custom" && !custom) {
+      fileInput.current?.click();
+      return;
+    }
+    update({ ...settings, backgroundMode: mode });
+  }
+
+  function onCropped(dataUrl: string) {
+    setCropFile(null);
+    if (!saveCustomBackground(dataUrl)) {
+      setImageError(true);
+      return;
+    }
+    setImageError(false);
+    setCustom(loadCustomBackground());
+    update({ ...settings, backgroundMode: "custom" });
+  }
+
+  function removeCustom() {
+    clearCustomBackground();
+    setCustom(null);
+    update({ ...settings, backgroundMode: "auto" });
+  }
+
+  const radio = (mode: BackgroundMode, label: string) => (
+    <label className="flex cursor-pointer items-center gap-2 text-[13px]" style={primaryText}>
+      <input type="radio" name="reminder-background" checked={settings.backgroundMode === mode} onChange={() => setMode(mode)} style={{ accentColor: "var(--color-primary)" }} />
+      {label}
+    </label>
+  );
+
+  return (
+    <div className="flex flex-1 flex-col pb-4" data-widget-settings="">
+      <div className="dithar-sticky-header mt-1 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label={t.back}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+          style={{ boxShadow: "inset 0 0 0 1.5px var(--color-gold)", background: "var(--color-surface)", ...primaryText }}
+        >
+          <BackIcon size={18} strokeWidth={1.8} />
+        </button>
+        <h1 className="min-w-0 flex-1 truncate text-center text-[17px] font-bold" style={primaryText}>
+          {t.widgetTitle}
+        </h1>
+        <div className="h-9 w-9 shrink-0" aria-hidden="true" />
+      </div>
+
+      {!native && (
+        <p className="mt-3 text-[11.5px] leading-[1.6]" style={muted}>
+          {t.webOnly}
+        </p>
+      )}
+
       <Card data-reminder-background="">
         <p className="text-[13.5px] font-semibold" style={primaryText}>
           {t.background}
@@ -438,7 +500,6 @@ export function RemindersSettingsView({ onBack }: { onBack: () => void }) {
         )}
       </Card>
 
-      {previewId && <SpiritualReminderView itemId={previewId} onClose={() => setPreviewId(null)} />}
       {cropFile && <BackgroundCropper file={cropFile} onCancel={() => setCropFile(null)} onSave={onCropped} />}
     </div>
   );

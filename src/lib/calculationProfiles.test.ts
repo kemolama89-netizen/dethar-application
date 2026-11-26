@@ -117,11 +117,21 @@ describe("profile contents — documented methodology only, labelled honestly", 
     expect(build("jordan").methodAdjustments).toEqual({ fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 });
   });
 
-  it("Kuwait, Qatar and UAE are recognized conventions, explicitly unverified — no invented corrections", () => {
-    for (const id of ["kuwait", "qatar", "uae"] as const) {
+  it("Qatar and UAE are recognized conventions, explicitly unverified — no invented corrections", () => {
+    for (const id of ["qatar", "uae"] as const) {
       expect(CALCULATION_PROFILES[id].evidence).toBe("recognized-convention");
       expect(CALCULATION_PROFILES[id].authority).toMatch(/unverified/);
     }
+  });
+
+  it("Kuwait stays a recognized convention (no authority states its angles), checked against the Al-Ojeiri calendar — and uncorrected", () => {
+    expect(CALCULATION_PROFILES.kuwait.evidence).toBe("recognized-convention");
+    expect(CALCULATION_PROFILES.kuwait.authority).toMatch(/Al-Ojeiri/);
+    expect(CALCULATION_PROFILES.kuwait.derived).toEqual([]);
+    expect(CALCULATION_PROFILES.kuwait.rounding).toBe("nearest");
+    const p = build("kuwait");
+    expect([p.fajrAngle, p.ishaAngle, p.ishaInterval]).toEqual([18, 17.5, 0]);
+    expect(p.methodAdjustments).toEqual({ fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0 });
   });
 
   it("no profile carries user-level adjustments — only the authority's own method margins", () => {

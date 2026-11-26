@@ -12,6 +12,9 @@ import { introFilmLabels } from "../data/introFilmLabels";
 import pauseReceiverKt from "../../android/app/src/main/java/com/dithar/app/audioadhkar/AudioAdhkarPauseReceiver.kt?raw";
 import adhkarLogicKt from "../../android/app/src/main/java/com/dithar/app/audioadhkar/AudioAdhkarLogic.kt?raw";
 import { loadIntroMuted } from "../lib/introFilm";
+import nextPrayerOngoingKt from "../../android/app/src/main/java/com/dithar/app/prayernotifications/NextPrayerOngoing.kt?raw";
+import { NEXT_PRAYER_NOTICE_LABELS } from "../lib/nextPrayerNotification";
+import { labels as appLabels, prayerNames } from "../data/content";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -77,11 +80,10 @@ const advance = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
 const click = (sel: string) => act(async () => void (container.querySelector(sel) as HTMLElement).click());
 
 describe("IntroFilm", () => {
-  it("plays its sixteen scenes in order, in about 68 seconds, then closes as finished", async () => {
+  it("plays its twenty scenes in order, in about 106 seconds, then closes as finished", async () => {
     const total = SCENES.reduce((sum, s) => sum + s.ms, 0);
-    expect(SCENES).toHaveLength(16);
-    expect(total).toBeGreaterThanOrEqual(65_000);
-    expect(total).toBeLessThanOrEqual(70_000);
+    expect(SCENES).toHaveLength(20);
+    expect(total).toBe(106_600);
     expect(SCENES.slice(0, 3).map((s) => s.id)).toEqual(["opening", "prayer", "quran"]);
     await mount();
     for (const s of SCENES) {
@@ -91,7 +93,7 @@ describe("IntroFilm", () => {
       expect(!!container.querySelector("[data-intro-begin]")).toBe(s.id === "closing");
       await advance(s.ms);
     }
-    await advance(700);
+    await advance(900);
     expect(onClose).toHaveBeenCalledWith("finished");
   });
 
@@ -156,7 +158,7 @@ describe("IntroFilm", () => {
     expect(`${resume.getHours()}:${String(resume.getMinutes()).padStart(2, "0")}`).toBe(introFilmLabels.en.mini.resumeAt);
     // And the scene plays it: the Miscellaneous card with the notice, then «resumed».
     await mount();
-    for (let i = 0; i < 6; i++) await click("[data-intro-next]");
+    for (let i = 0; i < 7; i++) await click("[data-intro-next]");
     expect(scene()).toBe("audio");
     expect(container.textContent).toContain(introFilmLabels.en.mini.miscPaused);
     expect(container.textContent).toContain(introFilmLabels.en.mini.miscResumed);
@@ -172,7 +174,7 @@ describe("IntroFilm", () => {
     await mount();
     expect(document.activeElement?.getAttribute("role")).toBe("dialog");
     await click("[data-intro-skip]");
-    await advance(700);
+    await advance(900);
     expect(onClose).toHaveBeenCalledWith("skipped");
   });
 
@@ -218,7 +220,7 @@ describe("IntroFilm", () => {
     expect(created.map((c) => c.src).filter((src) => src.includes("husary-murattal/basmala"))).toHaveLength(1);
     expect(created.some((c) => c.src.includes("alafasy"))).toBe(false);
     // Audio Adhkar: the recorded Morning dhikr, heard whole (one clip, played to its end), then «سبحان الله».
-    for (let i = 0; i < 4; i++) await click("[data-intro-next]");
+    for (let i = 0; i < 5; i++) await click("[data-intro-next]");
     expect(scene()).toBe("audio");
     await advance(6500);
     const srcs = created.map((c) => c.src);
@@ -242,5 +244,60 @@ describe("IntroFilm", () => {
     const dialog = container.querySelector("[role='dialog']")!;
     expect(dialog.getAttribute("aria-label")).toBe("Introducing DITHAR");
     expect(container.querySelector("[aria-live='polite']")?.textContent).toBe("Toward a life closer to Allah");
+  });
+});
+
+describe("IntroFilm — the second edition's scenes", () => {
+  it("adds the page's Tafsir, Favorites and Search, each with its caption, and keeps every original scene in order", async () => {
+    const ids = SCENES.map((s) => s.id);
+    const original = ["opening", "prayer", "quran", "tafsir", "journey", "adhan", "audio", "written", "tasbeeh", "floating", "widget", "notify", "daysoff", "stats", "looks", "closing"];
+    expect(ids.filter((id) => original.includes(id))).toEqual(original);
+    expect(ids.indexOf("pageTafsir")).toBe(ids.indexOf("tafsir") + 1);
+    expect(ids.indexOf("favorites")).toBe(ids.indexOf("widget") + 1);
+    expect(ids.indexOf("search")).toBe(ids.indexOf("closing") - 1);
+    for (const lang of ["ar", "en"] as const) for (const id of ["pageTafsir", "favorites", "search"] as const) expect(introFilmLabels[lang].captions[id].length, `${lang} ${id}`).toBeGreaterThan(20);
+  });
+
+  it("adds the next prayer on the lock screen after the notifications, keeping the nineteen scenes before it unchanged", () => {
+    const ids = SCENES.map((s) => s.id);
+    expect(ids.indexOf("lockscreen")).toBe(ids.indexOf("notify") + 1);
+    expect(ids.filter((id) => id !== "lockscreen")).toEqual(["opening", "prayer", "quran", "tafsir", "pageTafsir", "journey", "adhan", "audio", "written", "tasbeeh", "floating", "widget", "favorites", "notify", "daysoff", "stats", "looks", "search", "closing"]);
+    expect(SCENES.find((s) => s.id === "lockscreen")!.ms).toBeGreaterThanOrEqual(5000);
+  });
+
+  it.each(["ar", "en"] as const)("the lock-screen scene shows the real notification's words, app name and countdown (%s)", async (lang) => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
+    await mount();
+    const index = SCENES.findIndex((s) => s.id === "lockscreen");
+    for (let i = 0; i < index; i++) await click("[data-intro-next]");
+    expect(scene()).toBe("lockscreen");
+    const notice = container.querySelector(".intro-scene:not(.is-leaving) .mini-lock__notice")!;
+    const asr = prayerNames[lang].asr;
+    const words = NEXT_PRAYER_NOTICE_LABELS[lang];
+    expect(notice.querySelector(".mini-lock__title")!.textContent).toBe(words.title(asr, introFilmLabels[lang].mini.adhanAt));
+    expect(notice.querySelector(".mini-lock__text")!.textContent).toBe(words.text(asr));
+    expect(notice.textContent).toContain(appLabels[lang].appName);
+    expect(notice.querySelector(".mini-lock__timer")!.textContent).toContain("25:00");
+    expect(introFilmLabels[lang].captions.lockscreen.length).toBeGreaterThan(30);
+  });
+
+  it("draws what the native notification really has: the alarm-clock icon, a countdown header, shown on the lock screen", () => {
+    expect(nextPrayerOngoingKt).toContain("setSmallIcon(android.R.drawable.ic_lock_idle_alarm)");
+    expect(nextPrayerOngoingKt).toContain("setChronometerCountDown(true)");
+    expect(nextPrayerOngoingKt).toContain("setVisibility(Notification.VISIBILITY_PUBLIC)");
+    expect(nextPrayerOngoingKt).toContain("setContentTitle(next.title)");
+    expect(nextPrayerOngoingKt).toContain("NotificationRoutes.openIntent(context, NotificationRoutes.PRAYER)");
+  });
+
+  it("gives every scene time to be read: at least 4.5 s each, a fifth longer than the first edition", () => {
+    for (const s of SCENES) expect(s.ms, s.id).toBeGreaterThanOrEqual(4500);
+  });
+
+  it.each(["pageTafsir", "favorites", "lockscreen", "search"] as const)("plays the %s scene as a miniature of its real screen", async (id) => {
+    await mount();
+    const index = SCENES.findIndex((s) => s.id === id);
+    for (let i = 0; i < index; i++) await click("[data-intro-next]");
+    expect(scene()).toBe(id);
+    expect(container.querySelector(".intro-scene:not(.is-leaving) .mini-wrap")).not.toBeNull();
   });
 });

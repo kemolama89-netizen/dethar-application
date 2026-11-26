@@ -71,6 +71,8 @@ export interface QuranTarget {
    * can't be marked on it; the words are marked in the result itself.
    */
   found?: string[];
+  /** A global-search Tafsir result (components/GlobalSearchScreen.tsx): the verse's Tafsir opens over its page, in this book. */
+  tafsir?: TafsirBook;
 }
 
 const POSITION_SAVE_DELAY_MS = 500;
@@ -809,7 +811,7 @@ function MushafReader({
   // Open only while its verse is still selected; a new selection starts with it closed (selectVerse).
   const [sharing, setSharing] = useState(false);
   // Basa'ir lies over the reader, which stays mounted beneath: the page, zoom, scroll and selection don't move.
-  const [tafsirVerse, setTafsirVerse] = useState<QuranTarget | null>(null);
+  const [tafsirVerse, setTafsirVerse] = useState<QuranTarget | null>(() => (target.tafsir ? { surah: target.surah, ayah: target.ayah, tafsir: target.tafsir } : null));
   // The selected verse's Tafsir as a booklet over the page (components/basair/TafsirBooklet.tsx), and where the verse is on screen.
   const [booklet, setBooklet] = useState<(QuranTarget & { top: number; bottom: number; page: { left: number; top: number; width: number; height: number } | null }) | null>(null);
   const overlayOpen = useRef(false);
@@ -1890,6 +1892,7 @@ function MushafReader({
           <VerseTafsirView
             surah={tafsirVerse.surah}
             ayah={tafsirVerse.ayah}
+            showBook={tafsirVerse.tafsir}
             onClose={(at) => {
               const from = tafsirVerse;
               setTafsirVerse(null);

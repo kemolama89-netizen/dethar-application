@@ -1,0 +1,54 @@
+/* Global search (GlobalSearchScreen.tsx). Its verses and Tafsir quotations use the same bundled
+   Scheherazade New as the reader's search results (quranReader.css), which may not be loaded yet. */
+@font-face {
+  font-family: "Scheherazade New";
+  src: url("../assets/fonts/scheherazade-new/ScheherazadeNew-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+.dithar-gs-verse {
+  font-family: "Scheherazade New", var(--font-display);
+  font-size: 19px;
+  line-height: 1.9;
+}
+.dithar-gs-quote {
+  font-family: "Scheherazade New", var(--font-display);
+  font-size: 1.05em;
+  color: var(--color-primary);
+}
+/* The identity's own gold in every look (a look may tint --color-gold-rgb toward grey on navy). */
+.dithar-gs-result mark {
+  border-radius: 4px;
+  padding-inline: 1px;
+  background: rgba(198, 161, 91, 0.38);
+  color: inherit;
+}
+.dithar-gs-chips {
+  scrollbar-width: none;
+}
+.dithar-gs-chips::-webkit-scrollbar {
+  display: none;
+}
+.dithar-gs-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.dithar-gs-input:focus,
+.dithar-gs-input:focus-visible {
+  outline: none;
+  border-color: var(--color-gold);
+  box-shadow: 0 0 0 3px rgba(var(--color-gold-rgb), 0.25);
+}
+/* Voice search: the microphone and its dot breathe gently while listening — still when motion is reduced. */
+@keyframes dithar-gs-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(198, 161, 91, 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(198, 161, 91, 0); }
+}
+.dithar-gs-mic-live,
+.dithar-gs-live-dot {
+  animation: dithar-gs-breathe 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dithar-gs-mic-live,
+  .dithar-gs-live-dot {
+    animation: none;
+  }
+}

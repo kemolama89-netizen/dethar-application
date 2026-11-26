@@ -9,9 +9,9 @@ const intervalEn = (m: number) => (m === 60 ? "Every hour" : m === 90 ? "Every 1
 
 export const reminderLabels = {
   ar: {
-    row: "التذكيرات والودجت",
-    rowHint: "أدعية وأحاديث وفضائل الذكر وشعر، والودجت والخلفيات",
-    pageTitle: "التذكيرات والودجت",
+    row: "التذكيرات",
+    rowHint: "أدعية وأحاديث وفضائل الذكر وشعر",
+    pageTitle: "التذكيرات",
     back: "رجوع",
     enable: "تفعيل",
     disable: "إيقاف",
@@ -84,9 +84,9 @@ export const reminderLabels = {
     resume: "متابعة",
   },
   en: {
-    row: "Reminders & widget",
-    rowHint: "Duas, hadiths, the virtues of dhikr and poetry; widget and backgrounds",
-    pageTitle: "Reminders & widget",
+    row: "Reminders",
+    rowHint: "Duas, hadiths, the virtues of dhikr and poetry",
+    pageTitle: "Reminders",
     back: "Back",
     enable: "Enable",
     disable: "Disable",

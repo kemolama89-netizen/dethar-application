@@ -16,7 +16,7 @@ export type TourStepId =
   | "verse"
   | "pageTafsir"
   | "more"
-  // Steps 16–32: Prayer and Adhan
+  // Steps 16–31: Prayer and Adhan
   | "pLocation"
   | "pLocationModes"
   | "pLocationSearch"
@@ -27,14 +27,13 @@ export type TourStepId =
   | "pAdhanVoices"
   | "pAdhanAuto"
   | "pAdhanFajr"
-  | "pAdhanDelay"
   | "pWeekly"
   | "pAdhkarMaster"
   | "pAdhkarReciter"
   | "pAdhkarPause"
   | "pOccasions"
   | "pHijri"
-  // Steps 33–40: Reminders and the home-screen widget
+  // Steps 32–39: Reminders and the home-screen widget
   | "rMaster"
   | "rTimed"
   | "rCategories"
@@ -78,7 +77,6 @@ export const onboardingLabels = {
       pAdhanVoices: { title: "صوت المؤذن", body: "اختر المؤذن من القائمة. «استماع» يُسمِعك الصوت قبل اختياره، و«تنزيل» يحفظه ليعمل دون اتصال." },
       pAdhanAuto: { title: "الأذان عند دخول الوقت", body: "«تشغيل الأذان عند دخول الوقت» يرفع الأذان في تطبيق أندرويد بمستوى صوت الوسائط. و«تنويع المؤذنين» يختار في كل أذان صوتًا من الأصوات التي تحددها." },
       pAdhanFajr: { title: "أذان الفجر", body: "لأذان الفجر إعداداته الخاصة: صوته، وطريقة تشغيله، ومنها «الصلاة خير من النوم» فقط." },
-      pAdhanDelay: { title: "وقت الأذان حسب اليوم", body: "أخّر أذان صلاة معيّنة في أيام تختارها من الأسبوع. ولا يُرفع الأذان قبل دخول الوقت أبدًا." },
       pWeekly: { title: "الجدول الأسبوعي", body: "اختر أيام إجازتك ووقتًا واحدًا لها، فلا يبدأ قبله شيء مجدول في تلك الأيام: الأذكار الصوتية، وتنبيهات الصلاة والأذان، وتذكيرات الودجت." },
       pAdhkarMaster: { title: "الأذكار الصوتية التلقائية", body: "المفتاح الرئيسي، ومفتاح «الأذكار الصوتية» في الرئيسية اختصار له. ولكل قسم (الصباح والمساء والمتنوعة) إعداداته. وبعض الأذكار لا يتوفر تسجيلها الصوتي بعد." },
       pAdhkarReciter: { title: "قارئ الآيات القرآنية", body: "في صفحة كل قسم تختار قارئ الآيات التي في الأذكار، وتستمع إلى نموذج من كل قارئ وتنزّل تلاواته." },
@@ -133,7 +131,6 @@ export const onboardingLabels = {
       pAdhanVoices: { title: "The muezzin's voice", body: "Choose a muezzin from the list. «Listen» lets you hear a voice first, and «Download» keeps it for offline use." },
       pAdhanAuto: { title: "Adhan at prayer time", body: "«Play the adhan at prayer time» calls the adhan in the Android app at media volume. «Rotate muezzins» picks one of the voices you choose for each adhan." },
       pAdhanFajr: { title: "Fajr adhan", body: "The Fajr adhan has its own settings: its voice and how it plays, including the “As-salatu khayrun min an-nawm” phrase only." },
-      pAdhanDelay: { title: "Adhan time by day", body: "Delay one prayer's adhan on the weekdays you choose. The adhan is never called before the prayer time." },
       pWeekly: { title: "Weekly schedule", body: "Choose your days off and one time for them: on those days nothing scheduled starts before it, including audio adhkar, prayer notifications and the adhan, and widget reminders." },
       pAdhkarMaster: { title: "Automatic Audio Adhkar", body: "The main switch; «Audio Adhkar» on Home is a shortcut to it. Each section (Morning, Evening, Miscellaneous) has its own settings. Some adhkar don't have a recording yet." },
       pAdhkarReciter: { title: "Reciter of the Qur'anic verses", body: "On each section's page, choose the reciter for the verses in the adhkar, hear a sample of each and download their recitations." },

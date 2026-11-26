@@ -16,7 +16,7 @@ import { fadeOutLaunchCover, launchLogoShowing, markStartupOverlayShown, onStart
 import "./introFilm.css";
 
 /**
- * DITHAR's first-launch introduction («الخيط الذهبي»): sixteen short scenes, about 68 seconds — the
+ * DITHAR's first-launch introduction («الخيط الذهبي»): twenty short scenes, about 106 seconds — the
  * identity, prayer, the Mushaf, then the app's features one by one as miniatures of their real screens
  * (IntroFilmScenes.tsx), and a closing where the thread weaves the cover (دِثار) around the logo — tied
  * together by one gold thread that draws each scene and leads into the next. Then Home.
@@ -30,8 +30,9 @@ import "./introFilm.css";
  * it; with reduced motion, nothing draws or moves — the scenes only cross-fade.
  */
 
-const CROSSFADE_MS = 500;
-const LEAVE_MS = 600;
+// A touch slower than the first edition (500 / 600 ms), so a scene settles before its sentence is read.
+const CROSSFADE_MS = 700;
+const LEAVE_MS = 800;
 
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 const EMBLEM = asset("logos/dithar_emblem.png");

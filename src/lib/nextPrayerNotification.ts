@@ -30,10 +30,12 @@ export interface NextPrayerEntry {
   text: string;
 }
 
-const LABELS = {
+/** The notification's own words — also what the intro film's lock-screen scene shows (IntroFilmScenes.tsx). */
+export const NEXT_PRAYER_NOTICE_LABELS = {
   ar: { title: (name: string, time: string) => `${name} · ${time}`, text: (name: string) => `يبقى على صلاة ${name}` },
   en: { title: (name: string, time: string) => `${name} · ${time}`, text: (name: string) => `Time left until ${name}` },
 } as const;
+const LABELS = NEXT_PRAYER_NOTICE_LABELS;
 
 export function loadNextPrayerNotification(): boolean {
   try {

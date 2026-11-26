@@ -4,9 +4,9 @@ import { buildDailySlots, dailyWindowFor, zonedInstant } from "./dailyAzkarWindo
 import type { NativePlaylistItem } from "./audioAdhkarNative";
 import { calculatePrayerDay, KUWAIT_CITY_COORDINATES } from "./prayerTimes";
 import type { PrayerLocation } from "./prayerTimes";
-import { upcomingAdhanTimes, upcomingPrayerTimes } from "./prayerSchedule";
+import { upcomingPrayerTimes } from "./prayerSchedule";
 import { buildAdhanWindows } from "./adhanSuppression";
-import { loadAdhanDayTimes, loadMiscDayTimes, miscDayTimesPush, saveAdhanDayTimes, saveMiscDayTimes, subscribeWeeklySchedule } from "./weeklySchedule";
+import { discardRetiredAdhanDayTimes, loadMiscDayTimes, miscDayTimesPush, RETIRED_ADHAN_DAY_TIMES_KEY, saveMiscDayTimes, subscribeWeeklySchedule } from "./weeklySchedule";
 
 const MIN = 60_000;
 const TZ = "Asia/Kuwait";
@@ -63,43 +63,27 @@ describe("Misc: its own start and end on chosen weekdays", () => {
     let told = 0;
     const off = subscribeWeeklySchedule(() => told++);
     saveMiscDayTimes({ start: seven({}), end: seven({ [FRI]: "23:00" }) });
-    saveAdhanDayTimes("dhuhr", seven({ [FRI]: "12:30" }));
     off();
-    expect(told).toBe(2);
+    expect(told).toBe(1);
   });
 });
 
-describe("the Adhan: a later time per prayer on chosen weekdays — a delay only", () => {
+describe("the retired Adhan time by day", () => {
   const now = new Date(at(15, 0));
   const fridayDhuhr = calculatePrayerDay(kuwait, day(16)).times.dhuhr.getTime();
-  const fridayAsr = calculatePrayerDay(kuwait, day(16)).times.asr.getTime();
-  const minutesOf = (instant: number) => Math.round((instant - at(16, 0)) / MIN);
-  const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-  const dhuhrOn = (times: ReturnType<typeof upcomingAdhanTimes>, d: number) =>
-    times.find((t) => t.prayer === "dhuhr" && t.prayerAt === calculatePrayerDay(kuwait, day(d)).times.dhuhr.getTime())!;
+  const stale = JSON.stringify({ dhuhr: seven({ [FRI]: "13:30" }) });
 
-  it("Friday's Dhuhr Adhan plays at its later time; other days and prayers keep the prayer time", () => {
-    const later = minutesOf(fridayDhuhr) + 25;
-    const times = upcomingAdhanTimes(now, kuwait, 4, { ...loadAdhanDayTimes(), dhuhr: seven({ [FRI]: hhmm(later) }) });
-    expect(dhuhrOn(times, 16).at).toBe(at(16, later));
-    expect(dhuhrOn(times, 17).at).toBe(dhuhrOn(times, 17).prayerAt);
-    const plain = upcomingPrayerTimes(now, kuwait, 4);
-    expect(times.filter((t) => !(t.prayer === "dhuhr" && t.prayerAt === fridayDhuhr)).map((t) => t.at)).toEqual(plain.filter((p) => p.at !== fridayDhuhr).map((p) => p.at));
+  it("a delay an older version stored is deleted on startup", () => {
+    localStorage.setItem(RETIRED_ADHAN_DAY_TIMES_KEY, stale);
+    discardRetiredAdhanDayTimes();
+    expect(localStorage.getItem(RETIRED_ADHAN_DAY_TIMES_KEY)).toBeNull();
   });
 
-  it("is never earlier than the prayer time, nor at or after the next prayer: then it plays at the prayer time", () => {
-    for (const minutes of [minutesOf(fridayDhuhr) - 10, minutesOf(fridayAsr), minutesOf(fridayAsr) + 5]) {
-      const times = upcomingAdhanTimes(now, kuwait, 4, { ...loadAdhanDayTimes(), dhuhr: seven({ [FRI]: hhmm(minutes) }) });
-      expect(dhuhrOn(times, 16).at).toBe(fridayDhuhr);
-    }
-  });
-
-  it("Audio Adhkar pause around both the prayer time and the delayed Adhan", () => {
-    const later = minutesOf(fridayDhuhr) + 45;
-    saveAdhanDayTimes("dhuhr", seven({ [FRI]: hhmm(later) }));
+  it("a stored delay moves nothing: the Audio Adhkar pause starts at each prayer time", () => {
+    localStorage.setItem(RETIRED_ADHAN_DAY_TIMES_KEY, stale);
+    const expected = upcomingPrayerTimes(now, kuwait, 4).map((p) => p.at).filter((t) => t + 30 * MIN > now.getTime());
     const windows = buildAdhanWindows(now, kuwait, 4);
-    const covers = (t: number) => windows.some(([s, e]) => t >= s && t < e);
-    expect(covers(fridayDhuhr + MIN)).toBe(true);
-    expect(covers(at(16, later) + MIN)).toBe(true);
+    for (const t of expected) expect(windows.some(([s, e]) => t >= s && t < e)).toBe(true);
+    expect(windows.some(([s]) => s === fridayDhuhr)).toBe(true);
   });
 });

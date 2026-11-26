@@ -76,26 +76,6 @@ export const miscDayTimesLabels = {
   },
 };
 
-/** The Adhan: a later time for one prayer on chosen weekdays. */
-export const adhanDayTimesLabels = {
-  ar: {
-    title: "وقت الأذان حسب اليوم",
-    summary: (prayer: string) => `تأخير أذان ${prayer} في أيام محددة`,
-    hint: "يُؤخَّر الأذان وتنبيه الصلاة إلى هذا الوقت في هذا اليوم وحده. ولا يُرفع الأذان قبل دخول الوقت أبدًا: إن كان الوقت المحدد قبل وقت الصلاة أو بعد دخول الصلاة التالية، رُفع الأذان في وقت الصلاة.",
-    usual: "وقت الصلاة",
-    clear: "مسح",
-    prayer: "الصلاة",
-  },
-  en: {
-    title: "Adhan time by day",
-    summary: (prayer: string) => `Delay the ${prayer} Adhan on chosen days`,
-    hint: "The Adhan and the prayer notification move to this time on that day only. The Adhan is never called before the prayer time: if the chosen time is before it, or after the next prayer has begun, the Adhan plays at the prayer time.",
-    usual: "Prayer time",
-    clear: "Clear",
-    prayer: "Prayer",
-  },
-};
-
 const OCCASION_NAMES: Record<"ar" | "en", Record<OccasionKey, string>> = {
   ar: {
     friday: "يوم الجمعة",

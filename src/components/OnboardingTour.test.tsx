@@ -103,7 +103,7 @@ describe("the tour on what is really there", () => {
     expect(container.querySelector("[data-onboarding-tour]")!.getAttribute("dir")).toBe("rtl");
     expect(container.querySelector("[data-onboarding-ring]")).toBeNull();
     expect(container.querySelector("[data-onboarding-veil]")).not.toBeNull();
-    expect(container.querySelector("[data-onboarding-count]")!.textContent).toBe("1 / 40");
+    expect(container.querySelector("[data-onboarding-count]")!.textContent).toBe("1 / 39");
     expect(container.querySelector("[data-onboarding-skip]")!.textContent).toBe("تخطي");
     expect(document.activeElement).toBe(container.querySelector("[data-onboarding-next]"));
   });

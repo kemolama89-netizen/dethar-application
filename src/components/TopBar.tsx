@@ -1,5 +1,6 @@
 import { LanguageControl } from "./LanguageControl";
 import { ExitAppButton } from "./ExitAppButton";
+import { SearchButton } from "./SearchButton";
 
 // DOM order intentionally puts LanguageControl first: the first flex
 // child sits at the inline-start, which is the visual right in Arabic
@@ -12,11 +13,18 @@ import { ExitAppButton } from "./ExitAppButton";
 // before, untouched. Only App.tsx's HomeScreen passes it, per the "exit
 // button on the main screen only" requirement — grouped with
 // LanguageControl at the start, the exit button at the end.
-export function TopBar({ showExitButton = false }: { showExitButton?: boolean }) {
+//
+// `onOpenSearch` (Home only, too) adds the global-search button beside the exit button.
+export function TopBar({ showExitButton = false, onOpenSearch }: { showExitButton?: boolean; onOpenSearch?: () => void }) {
   return (
     <div className="flex items-center justify-between">
       <LanguageControl />
-      {showExitButton && <ExitAppButton />}
+      {(onOpenSearch || showExitButton) && (
+        <div className="flex items-center gap-4">
+          {onOpenSearch && <SearchButton onClick={onOpenSearch} />}
+          {showExitButton && <ExitAppButton />}
+        </div>
+      )}
     </div>
   );
 }

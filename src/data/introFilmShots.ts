@@ -15,6 +15,7 @@ const SHOTS: Record<IntroSceneId, Shot> = {
   prayer: { from: { y: 2, rx: 3 }, to: { y: -1, rx: 0 } }, // crane up, to the sky
   quran: { from: { s: 1 }, to: { s: 1.03 } }, // a slow push toward the page
   tafsir: { from: { x: -2, ry: -3 }, to: { x: 1, ry: 0 } }, // pan from the reading's start
+  pageTafsir: { from: { s: 1.02, x: 1.5 }, to: { s: 1, x: -1 } }, // a slow pull back along the page
   journey: { from: { s: 1.03 }, to: { s: 1 } }, // pull back
   adhan: { from: { x: 2, ry: 3 }, to: { x: -1, ry: 0 } }, // from the reading's end
   audio: { from: { y: -2, rx: -2 }, to: { y: 1, rx: 0 } }, // crane down
@@ -22,10 +23,13 @@ const SHOTS: Record<IntroSceneId, Shot> = {
   tasbeeh: { from: { s: 1.02, ry: 3 }, to: { s: 1, ry: -2 } }, // a slow arc around the ring
   floating: { from: { x: -2 }, to: { x: 2 } }, // pan across
   widget: { from: { y: 2, rx: 2 }, to: { y: -1, rx: 0 } },
+  favorites: { from: { s: 0.99 }, to: { s: 1.03 } }, // push in toward the heart
   notify: { from: { x: 1.5, ry: -3 }, to: { x: -1, ry: 1 } },
+  lockscreen: { from: { y: 2, s: 1.02 }, to: { y: -0.5, s: 1 } }, // the phone rises into view, drawing back
   daysoff: { from: { s: 1 }, to: { s: 1.03 } },
   stats: { from: { y: 1.5, rx: 3 }, to: { y: -1, rx: 0 } },
   looks: { from: { x: 2, ry: 2 }, to: { x: -2, ry: -1 } },
+  search: { from: { y: 1.5, rx: 2 }, to: { y: -1, rx: 0 } }, // crane up, to the results
   closing: { from: { s: 1.05 }, to: { s: 1 } }, // the camera draws back for the end
 };
 

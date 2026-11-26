@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
-// The guided tour through the real App: on a new install's first launch it walks 40 steps in one tour —
+// The guided tour through the real App: on a new install's first launch it walks 39 steps in one tour —
 // Home, the Adhkar, the Tasbeeh, the Mushaf and Settings (1–15), then Prayer and Adhan inside Settings
-// (16–32), then Reminders and the widget (33–40) — lighting real controls; Next, Back, Skip,
+// (16–31), then Reminders and the widget (32–39) — lighting real controls; Next, Back, Skip,
 // Finish and Android Back; it changes nothing saved; it doesn't come back; Settings replays it; Arabic and English.
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -82,7 +82,7 @@ const JOURNEY: [string, string, string | null][] = [
   ["verse", "[data-quran-sheet]", "[data-quran-selection]"],
   ["pageTafsir", "[data-quran-sheet]", "[data-quran-page-tafsir-toggle]"],
   ["more", "[data-settings-row='app-tour']", "[data-settings-row='app-tour']"],
-  // 16–32: Prayer and Adhan, straight on inside Settings.
+  // 16–31: Prayer and Adhan, straight on inside Settings.
   ["pLocation", "[data-tour='location-current']", "[data-tour='location-current']"],
   ["pLocationModes", "[data-tour='location-current']", "[data-tour='location-modes']"],
   ["pLocationSearch", "[data-tour='location-current']", "[data-tour='location-search']"],
@@ -93,22 +93,21 @@ const JOURNEY: [string, string, string | null][] = [
   ["pAdhanVoices", "[data-adhan-section='regular']", "[data-adhan-section='regular'] [data-adhan-voice-controls]"],
   ["pAdhanAuto", "[data-adhan-section='regular']", "[data-adhan-autoplay='regular']"],
   ["pAdhanFajr", "[data-adhan-section='fajr']", "[data-tour='adhan-head-fajr']"],
-  ["pAdhanDelay", "[data-adhan-section='regular']", "[data-adhan-day-times]"],
   ["pWeekly", "[data-weekly-schedule]", "[data-holiday-start]"],
   ["pAdhkarMaster", "[data-audio-adhkar-master]", "[data-audio-adhkar-master]"],
   ["pAdhkarReciter", "[data-audio-schedule-section='morning']", "[data-section-reciter='morning']"],
   ["pAdhkarPause", "[data-audio-schedule-section='morning']", "[data-adhan-pause-note]"],
   ["pOccasions", "[data-audio-schedule-section='misc']", "[data-occasions-switch]"],
   ["pHijri", "[data-audio-schedule-section='misc']", "#hijri-adjustment"],
-  // 33–40: Reminders and the home-screen widget, straight on.
+  // 32–39: Reminders, then the Home-screen widget page (background and widget), straight on.
   ["rMaster", "[data-reminders-settings]", "[data-reminders-master]"],
   ["rTimed", "[data-reminders-settings]", "[data-timed-content]"],
   ["rCategories", "[data-reminders-settings]", "[data-reminder-categories]"],
   ["rSchedule", "[data-reminders-settings]", "[data-tour='reminder-schedule']"],
   ["rFullScreen", "[data-reminders-settings]", "[data-reminder-fullscreen]"],
   ["rPreview", "[data-reminders-settings]", "[data-reminder-preview]"],
-  ["rBackground", "[data-reminders-settings]", "[data-reminder-background]"],
-  ["rWidget", "[data-reminders-settings]", "[data-widget-info]"],
+  ["rBackground", "[data-widget-settings]", "[data-reminder-background]"],
+  ["rWidget", "[data-widget-settings]", "[data-widget-info]"],
 ];
 const LAST = JOURNEY[JOURNEY.length - 1][0];
 const TOTAL = JOURNEY.length;
@@ -134,7 +133,7 @@ const hiddenAncestor = (el: Element) => el.closest("[aria-hidden='true'], [inert
 
 describe.each(["ar", "en"] as const)("first launch (%s)", (language) => {
   const t = onboardingLabels[language];
-  it("walks all 40 steps in one tour through the real screens — Back returns (also across 15 → 16 and 32 → 33), Finish at 40 ends it on Home for good, nothing saved changes, nothing plays", async () => {
+  it("walks all 39 steps in one tour through the real screens — Back returns (also across 15 → 16 and 31 → 32), Finish at 39 ends it on Home for good, nothing saved changes, nothing plays", async () => {
     await launch(language);
     await waitFor(() => tour() !== null && ready(), "the tour");
     const before = saved();
@@ -180,7 +179,7 @@ describe.each(["ar", "en"] as const)("first launch (%s)", (language) => {
     }
     expect(visited).toEqual(JOURNEY.map(([id]) => id));
     expect(t.steps.more.body).toContain(appTourLabels[language].row);
-    // The last step (40): Back and Finish, no Skip.
+    // The last step (39): Back and Finish, no Skip.
     expect(container.querySelector("[data-onboarding-skip]")).toBeNull();
     expect(container.querySelector("[data-onboarding-next]")!.textContent).toBe(t.finish);
     await click("[data-onboarding-next]");

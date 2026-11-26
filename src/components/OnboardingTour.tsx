@@ -34,9 +34,9 @@ type Box = { top: number; left: number; width: number; height: number };
  * page, its tools, its page controls, a verse's actions, the page Tafsir) and Settings → «جولة داخل
  * التطبيق». Each step dims the app and lights ONE real control with a short note beside it.
  *
- * Steps 16–32 carry straight on into Prayer and Adhan: Location, Prayer notifications, Adhan audio, the
- * Weekly schedule and the scheduled Audio Adhkar, each Settings page opened in turn; then 33–40, Reminders
- * and the home-screen widget, on Settings → «التذكيرات والودجت».
+ * Steps 16–31 carry straight on into Prayer and Adhan: Location, Prayer notifications, Adhan audio, the
+ * Weekly schedule and the scheduled Audio Adhkar, each Settings page opened in turn; then 32–39, Reminders
+ * and the home-screen widget, on Settings → «التذكيرات» and «ودجت الشاشة الرئيسية».
  *
  * It explains, never acts: it opens the screen a step is on (App.tsx passes `onNavigate`) and asks the
  * Mushaf reader to show its own controls or mark a verse (lib/tourBridge.ts), but it never presses a

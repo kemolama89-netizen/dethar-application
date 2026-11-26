@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { scrollIntoScreen } from "../lib/screenScroll";
-import { BarChart3, Bell, BellRing, CalendarClock, CalendarDays, Circle, ChevronDown, ChevronLeft, ChevronRight, ListChecks, BookOpen, Clapperboard, Compass, LifeBuoy, Map, MapPin, Megaphone, Palette, SlidersHorizontal, Trash2, Volume2, Heart, Mail } from "lucide-react";
+import { CalendarDays, Circle, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, LifeBuoy, Map, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { isFloatingTasbeehAvailable } from "../lib/floatingTasbeehSync";
 import { FloatingTasbeeh } from "../lib/floatingTasbeehBridge";
@@ -12,32 +12,26 @@ import { AppearanceSettings } from "./AppearanceSettings";
 import { LocationSettingsView } from "./LocationSettingsView";
 import { AudioAdhkarSettingsView, type AudioAdhkarSettingsPage } from "./AudioAdhkarSettingsView";
 import { ContactView } from "./ContactView";
-import { contactLabels } from "../data/contactLabels";
 import { AudioSettingsView } from "./AudioSettingsView";
 import { PrayerNotificationsSettingsView } from "./PrayerNotificationsSettingsView";
-import { prayerNotificationLabels } from "../data/prayerNotificationLabels";
-import { audioAdhkarSettingsLabels } from "../data/audioAdhkarSettingsLabels";
 import { AdhanAudioSettingsView } from "./AdhanAudioSettingsView";
 import { QuranJourneyStatCard } from "./QuranJourneyStatCard";
-import { RemindersSettingsView } from "./RemindersSettingsView";
+import { RemindersSettingsView, WidgetSettingsView } from "./RemindersSettingsView";
+import { SettingsMenu } from "./SettingsMenu";
+import { AboutView } from "./AboutView";
 import { FavoritesView } from "./FavoritesView";
 import { DailySummarySettingsView } from "./DailySummarySettingsView";
 import { QuranJourneySettingsView } from "./QuranJourneySettingsView";
 import { appTourLabels } from "../data/onboardingLabels";
 import { requestTourReplay } from "../lib/onboarding";
 import { requestIntroReplay } from "../lib/introFilm";
-import { quranJourneyLabels } from "../data/quranJourneyLabels";
 import { WeeklyScheduleView } from "./WeeklyScheduleView";
 import { FeatureGuideView } from "./FeatureGuideView";
 import { AppTourView } from "./AppTourView";
 import { FirstVisitHint } from "./FirstVisitHint";
 import { featureGuideLabels } from "../data/featureGuideLabels";
 import type { GuideSectionId } from "../data/featureGuideLabels";
-import { favoritesLabels, reminderLabels, summaryLabels } from "../data/reminderLabels";
-import { weeklyScheduleLabels } from "../data/scheduleLabels";
-import { adhanAudioLabels } from "../data/adhanAudioLabels";
 import { useLanguage } from "../theme/LanguageContext";
-import { navLabels } from "../data/content";
 import { settingsLabels } from "../data/settings";
 import { writtenAdhkarCategoryLabels, writtenAdhkarItems } from "../data/written-adhkar";
 import type { WrittenAdhkarCategoryKey, WrittenAdhkarItem } from "../data/written-adhkar";
@@ -83,13 +77,15 @@ export type SettingsView =
   | "adhan-audio"
   | "prayer-notifications"
   | "reminders"
+  | "widget"
   | "favorites"
   | "daily-summary"
   | "journey-notify"
   | "weekly-schedule"
   | "guide"
   | "app-tour"
-  | "contact";
+  | "contact"
+  | "about";
 
 /** A Settings menu row (same look as the rows written out below). */
 function MenuRow({ icon: Icon, title, hint, onClick, rowKey, forwardIcon: ForwardIcon }: { icon: LucideIcon; title: string; hint: string; onClick: () => void; rowKey: string; forwardIcon: LucideIcon }) {
@@ -817,8 +813,6 @@ function FloatingTasbeehView({ onBack }: { onBack: () => void }) {
 // exactly like every other screen already does.
 export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigateToWritten, onNavigateToAudio, initialView = "menu", initialAudioAdhkarPage }: SettingsScreenProps) {
   const { language, dir } = useLanguage();
-  const nav = navLabels[language];
-  const t = settingsLabels[language];
   const [view, setView] = useState<SettingsView>(initialView);
   // A page opened from «دليل الميزات» goes back to the guide, at the section it came from.
   const [fromGuide, setFromGuide] = useState(false);
@@ -863,7 +857,9 @@ export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigate
         ) : view === "adhan-audio" ? (
           <AdhanAudioSettingsView onBack={back} />
         ) : view === "reminders" ? (
-          <RemindersSettingsView onBack={back} />
+          <RemindersSettingsView onBack={back} onOpenWidget={() => setView("widget")} />
+        ) : view === "widget" ? (
+          <WidgetSettingsView onBack={back} />
         ) : view === "favorites" ? (
           <FavoritesView onBack={back} />
         ) : view === "daily-summary" ? (
@@ -874,6 +870,8 @@ export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigate
           <WeeklyScheduleView onBack={back} />
         ) : view === "contact" ? (
           <ContactView onBack={back} />
+        ) : view === "about" ? (
+          <AboutView onBack={back} onOpen={setView} />
         ) : view === "app-tour" ? (
           <AppTourView onBack={() => setView("menu")}>
             <MenuRow
@@ -917,262 +915,7 @@ export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigate
             onToggleSection={setGuideSection}
           />
         ) : (
-          <div className="flex flex-1 flex-col">
-            <h1 className="mt-2 text-center text-[20px] font-bold" style={{ fontFamily: "var(--font-display)", color: "var(--color-text-primary)" }}>
-              {nav.settings}
-            </h1>
-
-            <div className="mt-4 flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={() => setView("statistics")}
-                className="flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-start"
-                style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-              >
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                  style={{ background: "var(--color-gold-soft)", color: "var(--color-primary)" }}
-                >
-                  <BarChart3 size={18} strokeWidth={1.8} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold" style={{ color: "var(--color-text-primary)" }}>
-                    {t.statisticsRow}
-                  </span>
-                  <span className="block text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>
-                    {t.statisticsRowHint}
-                  </span>
-                </span>
-                <ForwardIcon size={16} strokeWidth={1.8} className="shrink-0" style={{ color: "var(--color-text-muted)" }} />
-              </button>
-
-              <MenuRow
-                rowKey="favorites"
-                icon={Heart}
-                title={favoritesLabels[language].row}
-                hint={favoritesLabels[language].rowHint}
-                onClick={() => setView("favorites")}
-                forwardIcon={ForwardIcon}
-              />
-
-              <MenuRow
-                rowKey="daily-summary"
-                icon={ListChecks}
-                title={summaryLabels[language].row}
-                hint={summaryLabels[language].rowHint}
-                onClick={() => setView("daily-summary")}
-                forwardIcon={ForwardIcon}
-              />
-
-              <MenuRow
-                rowKey="app-tour"
-                icon={Compass}
-                title={appTourLabels[language].row}
-                hint={appTourLabels[language].rowHint}
-                onClick={() => setView("app-tour")}
-                forwardIcon={ForwardIcon}
-              />
-
-              <MenuRow
-                rowKey="contact"
-                icon={Mail}
-                title={contactLabels[language].row}
-                hint={contactLabels[language].rowHint}
-                onClick={() => setView("contact")}
-                forwardIcon={ForwardIcon}
-              />
-
-              <MenuRow
-                rowKey="journey-notify"
-                icon={BookOpen}
-                title={quranJourneyLabels[language].settingsRow}
-                hint={quranJourneyLabels[language].settingsRowHint}
-                onClick={() => setView("journey-notify")}
-                forwardIcon={ForwardIcon}
-              />
-
-              <button
-                type="button"
-                onClick={() => setView("appearance")}
-                className="flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-start"
-                style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-              >
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                  style={{ background: "var(--color-gold-soft)", color: "var(--color-primary)" }}
-                >
-                  <Palette size={18} strokeWidth={1.8} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold" style={{ color: "var(--color-text-primary)" }}>
-                    {t.appearanceRow}
-                  </span>
-                  <span className="block text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>
-                    {t.appearanceRowHint}
-                  </span>
-                </span>
-                <ForwardIcon size={16} strokeWidth={1.8} className="shrink-0" style={{ color: "var(--color-text-muted)" }} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setView("floating-tasbeeh")}
-                className="flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-start"
-                style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-              >
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                  style={{ background: "var(--color-gold-soft)", color: "var(--color-primary)" }}
-                >
-                  <Circle size={18} strokeWidth={1.8} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold" style={{ color: "var(--color-text-primary)" }}>
-                    {t.floatingTasbeehRow}
-                  </span>
-                  <span className="block text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>
-                    {t.floatingTasbeehRowHint}
-                  </span>
-                </span>
-                <ForwardIcon size={16} strokeWidth={1.8} className="shrink-0" style={{ color: "var(--color-text-muted)" }} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setView("audio-settings")}
-                data-settings-row="audio-settings"
-                className="flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-start"
-                style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-              >
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                  style={{ background: "var(--color-gold-soft)", color: "var(--color-primary)" }}
-                >
-                  <SlidersHorizontal size={18} strokeWidth={1.8} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold" style={{ color: "var(--color-text-primary)" }}>
-                    {t.audioSettingsRow}
-                  </span>
-                  <span className="block text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>
-                    {t.audioSettingsRowHint}
-                  </span>
-                </span>
-                <ForwardIcon size={16} strokeWidth={1.8} className="shrink-0" style={{ color: "var(--color-text-muted)" }} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setView("prayer-notifications")}
-                data-settings-row="prayer-notifications"
-                className="flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-start"
-                style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-              >
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                  style={{ background: "var(--color-gold-soft)", color: "var(--color-primary)" }}
-                >
-                  <BellRing size={18} strokeWidth={1.8} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold" style={{ color: "var(--color-text-primary)" }}>
-                    {prayerNotificationLabels[language].row}
-                  </span>
-                  <span className="block text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>
-                    {prayerNotificationLabels[language].rowHint}
-                  </span>
-                </span>
-                <ForwardIcon size={16} strokeWidth={1.8} className="shrink-0" style={{ color: "var(--color-text-muted)" }} />
-              </button>
-
-              <MenuRow
-                rowKey="reminders"
-                icon={Bell}
-                title={reminderLabels[language].row}
-                hint={reminderLabels[language].rowHint}
-                onClick={() => setView("reminders")}
-                forwardIcon={ForwardIcon}
-              />
-
-              <button
-                type="button"
-                onClick={() => setView("location")}
-                className="flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-start"
-                style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-              >
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                  style={{ background: "var(--color-gold-soft)", color: "var(--color-primary)" }}
-                >
-                  <MapPin size={18} strokeWidth={1.8} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold" style={{ color: "var(--color-text-primary)" }}>
-                    {t.locationRow}
-                  </span>
-                  <span className="block text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>
-                    {t.locationRowHint}
-                  </span>
-                </span>
-                <ForwardIcon size={16} strokeWidth={1.8} className="shrink-0" style={{ color: "var(--color-text-muted)" }} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setView("audio-adhkar")}
-                className="flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-start"
-                style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-              >
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                  style={{ background: "var(--color-gold-soft)", color: "var(--color-primary)" }}
-                >
-                  <Volume2 size={18} strokeWidth={1.8} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold" style={{ color: "var(--color-text-primary)" }}>
-                    {audioAdhkarSettingsLabels[language].row}
-                  </span>
-                  <span className="block text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>
-                    {audioAdhkarSettingsLabels[language].rowHint}
-                  </span>
-                </span>
-                <ForwardIcon size={16} strokeWidth={1.8} className="shrink-0" style={{ color: "var(--color-text-muted)" }} />
-              </button>
-
-              <MenuRow
-                rowKey="weekly-schedule"
-                icon={CalendarClock}
-                title={weeklyScheduleLabels[language].row}
-                hint={weeklyScheduleLabels[language].rowHint}
-                onClick={() => setView("weekly-schedule")}
-                forwardIcon={ForwardIcon}
-              />
-
-              <button
-                type="button"
-                onClick={() => setView("adhan-audio")}
-                className="flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-start"
-                style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-              >
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                  style={{ background: "var(--color-gold-soft)", color: "var(--color-primary)" }}
-                >
-                  <Megaphone size={18} strokeWidth={1.8} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold" style={{ color: "var(--color-text-primary)" }}>
-                    {adhanAudioLabels[language].row}
-                  </span>
-                  <span className="block text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>
-                    {adhanAudioLabels[language].rowHint}
-                  </span>
-                </span>
-                <ForwardIcon size={16} strokeWidth={1.8} className="shrink-0" style={{ color: "var(--color-text-muted)" }} />
-              </button>
-            </div>
-          </div>
+          <SettingsMenu onOpen={setView} />
         )}
 
         <BottomNav

@@ -54,7 +54,6 @@ describe("Adhan audio settings with on-demand recordings", () => {
     expect(container.querySelectorAll("[data-adhan-section='regular'] [data-adhan-listen]").length).toBe(regularAdhanRecordings().length);
     expect(q("[data-adhan-preview='regular']")).not.toBeNull();
     expect(q("[data-adhan-autoplay='fajr']")).not.toBeNull();
-    expect(q("[data-adhan-day-times]")).not.toBeNull();
   });
 
   it("shows each voice's state: built in, downloaded, or to download with its size", async () => {

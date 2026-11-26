@@ -57,7 +57,7 @@ const ESSENTIAL_STEPS: readonly TourStep[] = [
 ];
 
 /**
- * Steps 16–32: Prayer and Adhan, straight on from step 15 (the Settings menu) — Location, Prayer
+ * Steps 16–31: Prayer and Adhan, straight on from step 15 (the Settings menu) — Location, Prayer
  * notifications, Adhan audio, the Weekly schedule and the scheduled Audio Adhkar, all inside Settings.
  * They light controls and never press them: no sound, no setting changed. They don't visit Home: Home's
  * prayer panel reads the device location as it opens (lib/useCoordinates.ts), which can ask for the
@@ -74,7 +74,6 @@ const PRAYER_STEPS: readonly TourStep[] = [
   { id: "pAdhanVoices", screen: "settings", settingsView: "adhan-audio", target: "[data-adhan-section='regular'] [data-adhan-voice-controls]", with: "[data-tour='adhan-voices-label-regular']" },
   { id: "pAdhanAuto", screen: "settings", settingsView: "adhan-audio", target: "[data-adhan-autoplay='regular']", with: "[data-tour='adhan-rotate-regular']" },
   { id: "pAdhanFajr", screen: "settings", settingsView: "adhan-audio", target: "[data-tour='adhan-head-fajr']", with: "[data-tour='adhan-modes-fajr']" },
-  { id: "pAdhanDelay", screen: "settings", settingsView: "adhan-audio", target: "[data-adhan-day-times]" },
   { id: "pWeekly", screen: "settings", settingsView: "weekly-schedule", target: "[data-holiday-start]" },
   { id: "pAdhkarMaster", screen: "settings", settingsView: "audio-adhkar", target: "[data-audio-adhkar-master]", with: "[data-audio-schedule-row='misc']" },
   { id: "pAdhkarReciter", screen: "settings", settingsView: "audio-adhkar", settingsPage: "morning", target: "[data-section-reciter='morning']" },
@@ -84,8 +83,8 @@ const PRAYER_STEPS: readonly TourStep[] = [
 ];
 
 /**
- * Steps 33–40: Reminders and the home-screen widget, straight on from step 32 — Settings → «التذكيرات
- * والودجت», top to bottom. Lit only: no reminder turned on, nothing scheduled, no widget added, no
+ * Steps 32–39: Reminders and the home-screen widget, straight on from step 31 — Settings → «التذكيرات»
+ * top to bottom, then Settings → «ودجت الشاشة الرئيسية» (the shared background and the widget). Lit only: no reminder turned on, nothing scheduled, no widget added, no
  * background changed, no preview opened.
  */
 const REMINDER_STEPS: readonly TourStep[] = [
@@ -95,11 +94,11 @@ const REMINDER_STEPS: readonly TourStep[] = [
   { id: "rSchedule", screen: "settings", settingsView: "reminders", target: "[data-tour='reminder-schedule']" },
   { id: "rFullScreen", screen: "settings", settingsView: "reminders", target: "[data-reminder-fullscreen]" },
   { id: "rPreview", screen: "settings", settingsView: "reminders", target: "[data-reminder-preview]" },
-  { id: "rBackground", screen: "settings", settingsView: "reminders", target: "[data-reminder-background]" },
-  { id: "rWidget", screen: "settings", settingsView: "reminders", target: "[data-widget-info]" },
+  { id: "rBackground", screen: "settings", settingsView: "widget", target: "[data-reminder-background]" },
+  { id: "rWidget", screen: "settings", settingsView: "widget", target: "[data-widget-info]" },
 ];
 
-/** The guided tour: one continuous sequence of 40 steps. */
+/** The guided tour: one continuous sequence of 39 steps. */
 export const TOUR_STEPS: readonly TourStep[] = [...ESSENTIAL_STEPS, ...PRAYER_STEPS, ...REMINDER_STEPS];
 /** Where the Prayer and Adhan part starts (step 16). */
 export const PRAYER_SECTION_START = ESSENTIAL_STEPS.length;

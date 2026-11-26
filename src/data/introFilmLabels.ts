@@ -10,6 +10,7 @@ export type IntroSceneId =
   | "prayer"
   | "quran"
   | "tafsir"
+  | "pageTafsir"
   | "journey"
   | "adhan"
   | "audio"
@@ -17,10 +18,13 @@ export type IntroSceneId =
   | "tasbeeh"
   | "floating"
   | "widget"
+  | "favorites"
   | "notify"
+  | "lockscreen"
   | "daysoff"
   | "stats"
   | "looks"
+  | "search"
   | "closing";
 
 type IntroLabels = {
@@ -50,6 +54,8 @@ type IntroLabels = {
     adhan: string;
     adhanAt: string;
     resumeAt: string;
+    lockClock: string;
+    lockDate: string;
     pauseWindow: string;
     miscPaused: string;
     miscResumed: string;
@@ -96,6 +102,7 @@ export const introFilmLabels: Record<"ar" | "en", IntroLabels> = {
       prayer: "مواقيت يومك حسب موقعك، والأذان بالصوت الذي تختاره.",
       quran: "المصحف كما طُبع، مع تفسير السعدي، وصفحة كل يوم في رحلة القرآن.",
       tafsir: "اضغط مطوّلًا على آية: تفسيرٌ، وعلامةٌ، ومشاركة.",
+      pageTafsir: "تفسير الصفحة بجانب المصحف، وتحت كل آية: السعدي أو الميسّر أو كلاهما.",
       journey: "صفحة كل يوم من رحلة القرآن، وتقدّمك محفوظ.",
       adhan: "نوّع بين المؤذنين، واستبعد من لا تريد.",
       audio: "تابع من حيث توقفت، وعند الأذان تتوقف المتنوعة ٣٠ دقيقة ثم تُستأنف.",
@@ -103,10 +110,13 @@ export const introFilmLabels: Record<"ar" | "en", IntroLabels> = {
       tasbeeh: "سبّح باللمس أو بالصوت، ولك عددٌ تبلغه.",
       floating: "فعّلها من الإعدادات، وسبّح فوق أي تطبيق.",
       widget: "ودجت يتجدّد على شاشتك، وكل ما تقرؤه يُشارَك.",
+      favorites: "المس القلب ♡ ليُحفظ الدعاء أو الحديث في المفضلة، وتعود إليه متى شئت.",
       notify: "لكل تنبيهٍ مفتاحه، توقفه وحده متى شئت.",
+      lockscreen: "الصلاة القادمة ووقتها والوقت المتبقي على شاشة القفل، بلا صوت؛ ولمسه يفتح المواقيت.",
       daysoff: "في أيام إجازتك، لا يبدأ شيءٌ قبل الوقت الذي تختاره.",
       stats: "وردك محفوظ يومًا بيوم، وملخصٌ في آخر اليوم.",
       looks: "أربع سمات، وخلفيتك، ووضعٌ ليلي تلقائي.",
+      search: "ابحث في القرآن والتفسير والأذكار والإعدادات، بالكتابة أو بالصوت.",
       closing: "دِثار يرافقك في يومك، ودليل الميزات في الإعدادات.",
     },
     prayer: { next: "الصلاة القادمة" },
@@ -124,6 +134,9 @@ export const introFilmLabels: Record<"ar" | "en", IntroLabels> = {
       // An example prayer time; the app writes these times as HH:mm (AudioAdhkarPauseReceiver.kt).
       adhanAt: "15:12",
       resumeAt: "15:42",
+      // The lock screen's clock in the next-prayer scene: 25 minutes before that Asr (an example time).
+      lockClock: "14:47",
+      lockDate: "الخميس ٢٦ نوفمبر",
       pauseWindow: "٣٠ دقيقة بعد الأذان",
       // The app's own notices for the adhan pause (AudioAdhkarPauseReceiver.kt), word for word.
       miscPaused: "تم إيقاف الأذكار المتنوعة بسبب الصلاة، وسيتم استئنافها الساعة 15:42 بعد انتهاء فترة التوقف.",
@@ -166,6 +179,7 @@ export const introFilmLabels: Record<"ar" | "en", IntroLabels> = {
       prayer: "Today's prayer times for where you are, and the adhan in the voice you choose.",
       quran: "The Mushaf as it was printed, with Tafsir al-Sa'di, and a page each day on the Qur'an Journey.",
       tafsir: "Long-press a verse: Tafsir, a bookmark, or share it.",
+      pageTafsir: "The page's Tafsir beside the Mushaf, and under each verse: al-Sa'di, al-Muyassar or both.",
       journey: "A page a day on the Qur'an Journey, with your progress kept.",
       adhan: "Rotate muezzins, and leave out any you don't want.",
       audio: "Resume where you stopped; at the adhan, Miscellaneous Adhkar pause 30 minutes, then resume.",
@@ -173,10 +187,13 @@ export const introFilmLabels: Record<"ar" | "en", IntroLabels> = {
       tasbeeh: "Count by touch or by voice, toward a target.",
       floating: "Turn it on in Settings, and count over any app.",
       widget: "A widget that refreshes on your screen, and anything you read can be shared.",
+      favorites: "Tap the heart ♡ to keep a dua or hadith in Favorites, and return to it any time.",
       notify: "Every notification has its own switch.",
+      lockscreen: "The next prayer, its time and the time left, on your lock screen — silent; tap it for the prayer times.",
       daysoff: "On your days off, nothing starts before the time you choose.",
       stats: "Your wird kept day by day, and a summary at day's end.",
       looks: "Four themes, your background, and automatic night mode.",
+      search: "Search the Qur'an, Tafsir, Adhkar and Settings — by typing or by voice.",
       closing: "With you through your day — the Feature guide is in Settings.",
     },
     prayer: { next: "Next prayer" },
@@ -193,6 +210,8 @@ export const introFilmLabels: Record<"ar" | "en", IntroLabels> = {
       adhan: "Adhan",
       adhanAt: "15:12",
       resumeAt: "15:42",
+      lockClock: "14:47",
+      lockDate: "Thursday, 26 November",
       pauseWindow: "30 minutes after the adhan",
       miscPaused: "Miscellaneous Adhkar paused for prayer. They will resume at 15:42, when the pause ends.",
       miscResumed: "Miscellaneous Adhkar resumed",

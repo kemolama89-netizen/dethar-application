@@ -11,7 +11,7 @@ import type { SaadiParagraph, SaadiVerse } from "../../lib/saadiTafsir";
 import { loadKfgqpcText, whenKfgqpcFontReady } from "../../lib/kfgqpcText";
 import { getMuyassarVerse } from "../../lib/muyassarTafsir";
 import type { MuyassarVerse } from "../../lib/muyassarTafsir";
-import { showsMuyassar, showsSaadi, useTafsirMode } from "../../lib/tafsirMode";
+import { showsMuyassar, showsSaadi, useTafsirMode, type TafsirMode } from "../../lib/tafsirMode";
 import { MuyassarRuns, ShareWhich, TafsirActions, TafsirModeRow, TafsirSectionHead } from "./tafsirBooks";
 import { bookAuthor, bookColophon, bookName, bookShareContent, copyBook } from "../../lib/tafsirBooks";
 import type { TafsirBook } from "../../lib/tafsirBooks";
@@ -594,10 +594,16 @@ export function VerseTafsirView({
   onClose,
   openDailyLeaf = false,
   onDailyLeafShown,
+  showBook,
 }: {
   surah: number;
   ayah: number;
   onClose: (at: { surah: number; ayah: number }) => void;
+  /**
+   * Opened from a global-search Tafsir result: that book is shown even when the saved choice is the
+   * other one alone (for this opening only — the saved choice is untouched until the reader picks one).
+   */
+  showBook?: TafsirBook;
   /** Opened from the Journey's daily notification (App.tsx JourneyOpenHost): the day's leaf opens at once. */
   openDailyLeaf?: boolean;
   /** With [openDailyLeaf]: the day's insight has painted (or there is none to show). */
@@ -645,7 +651,13 @@ export function VerseTafsirView({
   const sharing = useRef(false);
   const shareTitle = `${t.surah(surahName)} · ${t.ayah(digits(at.ayah))}`;
   // Which Tafsir is shown under the verse: al-Sa'di (the default), al-Muyassar, or both (lib/tafsirMode.ts).
-  const [mode, setMode] = useTafsirMode();
+  const [savedMode, saveMode] = useTafsirMode();
+  const [shownBook, setShownBook] = useState(showBook && savedMode !== "both" && savedMode !== showBook ? showBook : undefined);
+  const mode = shownBook ?? savedMode;
+  const setMode = (next: TafsirMode) => {
+    setShownBook(undefined);
+    saveMode(next);
+  };
   const [choosingShare, setChoosingShare] = useState(false);
   const onShare = async (book: TafsirBook) => {
     if (sharing.current) return;

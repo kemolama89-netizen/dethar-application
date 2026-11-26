@@ -20,6 +20,7 @@ import { HomeActivePlayback } from "./components/HomeAudioPlayer";
 import { HomeDailyPicksCard } from "./components/HomeDailyPicksCard";
 import type { OpenReminderRequest } from "./lib/reminderOpenRequests";
 import type { QuranTarget } from "./components/QuranReaderScreen";
+import type { SearchTarget } from "./lib/globalSearch";
 import { loadQuranPosition, restoreQuranPosition, snapshotQuranPosition } from "./lib/quranReading";
 import { LocationChangePrompt } from "./components/LocationChangePrompt";
 import { useLocationChangeDetector } from "./lib/useLocationChangeDetector";
@@ -33,6 +34,7 @@ import { startFloatingOpenRouteRequests, startFloatingTasbeehSync } from "./lib/
 import { isAudioAdhkarNativeAvailable } from "./lib/audioAdhkarNative";
 import { startPrayerNotificationSync, syncPrayerNotifications } from "./lib/prayerNotifications";
 import { discardLegacyCalculationOverrides } from "./lib/legacyCalculationSettings";
+import { discardRetiredAdhanDayTimes } from "./lib/weeklySchedule";
 import { RemindersNative, isRemindersNativeAvailable } from "./lib/remindersNative";
 import type { ShownReminder } from "./lib/remindersNative";
 import { requestOpenReminder, subscribeOpenReminderRequests } from "./lib/reminderOpenRequests";
@@ -100,6 +102,8 @@ const AudioAdhkarScreen = lazy(() => loadAudioAdhkarModule().then((m) => ({ defa
 const AudioAdhkarListScreen = lazy(() => loadAudioAdhkarModule().then((m) => ({ default: m.AudioAdhkarListScreen })));
 // The Qur'an reader brings the Mushaf text (~1.3 MB) with it, so it is only loaded when opened.
 const QuranReaderScreen = lazy(() => import("./components/QuranReaderScreen").then((m) => ({ default: m.QuranReaderScreen })));
+// Global search searches the Mushaf text too, so it is loaded only when opened.
+const GlobalSearchScreen = lazy(() => import("./components/GlobalSearchScreen").then((m) => ({ default: m.GlobalSearchScreen })));
 
 // Fetches a lazy screen's chunk ahead of the user actually navigating to
 // it, once the browser is idle (never competing with the current screen's
@@ -152,7 +156,9 @@ function HomeScreen({
   onNavigateToAudio,
   onOpenDailyPick,
   onOpenWird,
+  onOpenSearch,
 }: {
+  onOpenSearch: () => void;
   onNavigateToTasbeeh: () => void;
   onNavigateToWritten: () => void;
   onNavigateToSettings: () => void;
@@ -194,6 +200,8 @@ function HomeScreen({
   // Prayer times are automatic now — drop any method/madhab choice an older
   // version stored (nothing reads it; this just keeps storage clean).
   useEffect(() => discardLegacyCalculationOverrides(), []);
+  // The Adhan time by day was removed — drop any delays an older version stored.
+  useEffect(() => discardRetiredAdhanDayTimes(), []);
   useEffect(() => {
     if (loadInstallationAnchorDateKey() === null) {
       saveInstallationAnchorDateKey(installationAnchorDateKey);
@@ -214,7 +222,7 @@ function HomeScreen({
   return (
     <DeviceFrame scrollLocked={locationChange.pending !== null} wallpaper>
       <AppShell>
-        <TopBar showExitButton />
+        <TopBar showExitButton onOpenSearch={onOpenSearch} />
         <LogoHeader />
         <DateTimeStrip className="mt-1 [@media(max-height:940px)]:mt-0" />
 
@@ -260,7 +268,7 @@ function HomeScreen({
   );
 }
 
-type Screen = "home" | "tasbeeh" | "adhkar" | "written" | "written-reader" | "written-search" | "settings" | "audio" | "audio-list" | "quran";
+type Screen = "home" | "tasbeeh" | "adhkar" | "written" | "written-reader" | "written-search" | "settings" | "audio" | "audio-list" | "quran" | "search";
 
 // Minimal in-memory screen switcher — no router dependency added. Screens
 // don't keep their own transient state across a switch (theme/language are
@@ -325,7 +333,13 @@ function AppRouter() {
   // The reader opens at the saved reading position — read each time the
   // section opens (also when Back returns to it), never a stale copy — or
   // at the beginning of the Mushaf before any reading.
-  const openQuran = useCallback(() => setScreen("quran"), [setScreen]);
+  // A global-search result can open the Mushaf at a verse, marked, or with the verse's Tafsir over it
+  // (openSearchTarget below); every ordinary way into the Mushaf opens at the saved reading position.
+  const [quranTarget, setQuranTarget] = useState<QuranTarget | null>(null);
+  const openQuran = useCallback(() => {
+    setQuranTarget(null);
+    setScreen("quran");
+  }, [setScreen]);
   // The navigation's الأذكار item (on every screen, through AdhkarNavContext): the Adhkar screen's two cards.
   const openAdhkar = useCallback(() => setScreen("adhkar"), [setScreen]);
   const audioNav = {
@@ -437,7 +451,33 @@ function AppRouter() {
   function tourNavigate(step: TourStep) {
     const { screen: to, settingsView: view = "menu", settingsPage: page } = step;
     if (to === "settings") setSettingsStart((st) => settingsStartFor(st, view, page));
+    if (to === "quran") setQuranTarget(null);
     setScreen(to);
+  }
+
+  // A global-search result opens its own place (lib/globalSearch.ts SearchTarget).
+  function openSearchTarget(target: SearchTarget) {
+    switch (target.kind) {
+      case "quran":
+        setQuranTarget({ surah: target.surah, ayah: target.ayah, found: target.found && target.found.length > 0 ? target.found : undefined });
+        setScreen("quran");
+        return;
+      case "tafsir":
+        setQuranTarget({ surah: target.surah, ayah: target.ayah, tafsir: target.book });
+        setScreen("quran");
+        return;
+      case "written":
+        handleSelectSearchResult({ kind: "written", category: target.category, itemId: target.itemId });
+        return;
+      case "reminder":
+        // The same full-screen view a tapped widget or «مختارات اليوم» opens, over the search.
+        requestOpenReminder({ id: target.id, commentId: null });
+        return;
+      case "settings":
+        setSettingsStart((st) => ({ view: target.view, n: st.n + 1 }));
+        setScreen("settings");
+        return;
+    }
   }
 
   function handleSelectSearchResult(result: WrittenSearchResult) {
@@ -586,8 +626,27 @@ function AppRouter() {
         <div key={screen} className="dithar-app-transition">
           <Suspense fallback={<ScreenFallback />}>
             <QuranReaderScreen
-              start={quranStart()}
+              start={quranTarget ?? quranStart()}
               onBack={() => setScreen("home")}
+              onNavigate={(key) => {
+                if (key === "home") setScreen("home");
+                if (key === "tasbih") setScreen("tasbeeh");
+                if (key === "written") setScreen("written");
+                if (key === "settings") openSettingsMenu();
+                if (key === "audio") setScreen("audio");
+              }}
+            />
+          </Suspense>
+        </div>
+      );
+    }
+    if (screen === "search") {
+      return (
+        <div key={screen} className="dithar-app-transition">
+          <Suspense fallback={<ScreenFallback />}>
+            <GlobalSearchScreen
+              onBack={() => setScreen("home")}
+              onOpen={openSearchTarget}
               onNavigate={(key) => {
                 if (key === "home") setScreen("home");
                 if (key === "tasbih") setScreen("tasbeeh");
@@ -619,6 +678,7 @@ function AppRouter() {
     return (
       <div key={screen} className="dithar-app-transition">
         <HomeScreen
+          onOpenSearch={() => setScreen("search")}
           onNavigateToTasbeeh={() => setScreen("tasbeeh")}
           onNavigateToWritten={() => setScreen("written")}
           onNavigateToSettings={openSettingsMenu}

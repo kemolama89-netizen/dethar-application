@@ -26,12 +26,11 @@ vi.mock("@capacitor/core", async (importOriginal) => {
 
 import { buildNextPrayerEntries, loadNextPrayerNotification, saveNextPrayerNotification } from "./nextPrayerNotification";
 import { syncNextPrayerNotification, syncPrayerNotifications } from "./prayerNotifications";
-import { knownPrayerLocation, upcomingAdhanTimes, upcomingPrayerTimes } from "./prayerSchedule";
+import { knownPrayerLocation, upcomingPrayerTimes } from "./prayerSchedule";
 import { calculatePrayerDay, formatPrayerTime } from "./prayerTimes";
 import { getNextPrayer } from "./nextPrayer";
 import { addDays, localDateIn } from "./locationTime";
 import { saveManualLocation } from "./locationSettings";
-import { saveAdhanDayTimes } from "./weeklySchedule";
 
 const KUWAIT = { source: "manual" as const, latitude: 29.3759, longitude: 47.9774, timezone: "Asia/Kuwait", countryCode: "KW", cityNameAr: "الكويت", cityNameEn: "Kuwait" };
 const settle = async () => {
@@ -73,16 +72,13 @@ describe("the next-prayer notification's prayers", () => {
     expect(entries.every((e, i) => i === 0 || e.at > entries[i - 1].at)).toBe(true);
   });
 
-  it("names the prayer and its own time (not a weekday's later Adhan time), in the app's language", () => {
+  it("names the prayer and its own time, in the app's language", () => {
     const location = knownPrayerLocation()!;
     const now = new Date("2026-10-10T08:00:00Z");
-    // A later Adhan time for Asr on every weekday must not move the prayer's time here.
-    saveAdhanDayTimes("asr", Array(7).fill("16:30"));
-    const delayed = upcomingAdhanTimes(now, location, 1).find((p) => p.prayer === "asr" && p.at > now.getTime())!;
-    expect(delayed.at).toBeGreaterThan(delayed.prayerAt); // the delay is really in effect
+    const asr = upcomingPrayerTimes(now, location, 1).find((p) => p.prayer === "asr" && p.at > now.getTime())!;
     const [ar] = buildNextPrayerEntries(now, "ar", location).filter((e) => e.prayer === "asr");
     const time = formatPrayerTime(new Date(ar.at), location.timezone);
-    expect(ar.at).toBe(delayed.prayerAt);
+    expect(ar.at).toBe(asr.at);
     expect(ar.title).toBe(`العصر · ${time}`);
     expect(ar.text).toBe("يبقى على صلاة العصر");
     const [en] = buildNextPrayerEntries(now, "en", location).filter((e) => e.prayer === "asr");

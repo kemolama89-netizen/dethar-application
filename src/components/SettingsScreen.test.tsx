@@ -122,10 +122,11 @@ describe("SettingsScreen — Floating Tasbeeh entry", () => {
 // The unused Reminders section (it never notified — no notification plugin
 // exists) became Settings → إعدادات الصوت: a volume per kind of audio.
 describe("SettingsScreen — Audio Settings entry (replaces the unused Reminders section)", () => {
-  it("the main menu has an Audio Settings row and no Reminders row", async () => {
+  it("the main menu has an Audio Settings row, and the one Reminders row is the reminders page (no older Reminders section)", async () => {
     const { container, unmount } = await mountSettingsScreen();
     expect(() => findButtonByText(container, t.audioSettingsRow)).not.toThrow();
-    expect([...container.querySelectorAll("button span span")].some((s) => s.textContent === "التذكيرات")).toBe(false);
+    expect(container.querySelectorAll("[data-settings-row='reminders']")).toHaveLength(1);
+    expect([...container.querySelectorAll("[data-settings-menu] button")].filter((b) => b.textContent?.includes("التذكيرات"))).toHaveLength(1);
     await unmount();
   });
 
@@ -248,3 +249,73 @@ describe("SettingsScreen — Statistics include Audio Adhkar", () => {
   });
 });
 
+
+describe("SettingsScreen — the menu in five groups", () => {
+  const GROUPS: [string, string[]][] = [
+    ["record", ["statistics", "favorites"]],
+    ["prayer", ["location", "prayer-notifications", "adhan-audio"]],
+    ["adhkar", ["audio-adhkar", "floating-tasbeeh", "reminders", "daily-summary", "journey-notify", "weekly-schedule"]],
+    ["sound", ["audio-settings", "appearance", "widget"]],
+    ["help", ["app-tour", "contact", "about"]],
+  ];
+
+  it("has the five titled groups, in order, with every Settings page exactly once", async () => {
+    const { container, unmount } = await mountSettingsScreen();
+    const groups = [...container.querySelectorAll<HTMLElement>("[data-settings-group]")];
+    expect(groups.map((g) => g.dataset.settingsGroup)).toEqual(GROUPS.map(([id]) => id));
+    expect(groups.map((g) => g.querySelector("h2")!.textContent)).toEqual(["سجلّك", "الصلاة والأذان", "الأذكار والتذكيرات", "الصوت والمظهر", "المساعدة"]);
+    for (const [i, [, rows]] of GROUPS.entries()) {
+      expect([...groups[i].querySelectorAll<HTMLElement>("[data-settings-row]")].map((r) => r.dataset.settingsRow)).toEqual(rows);
+    }
+    const all = [...container.querySelectorAll<HTMLElement>("[data-settings-menu] [data-settings-row]")].map((r) => r.dataset.settingsRow);
+    expect(all).toHaveLength(17);
+    expect(new Set(all).size).toBe(17);
+    await unmount();
+  });
+
+  it("every row opens its page directly, and Back returns to the menu", async () => {
+    for (const [, rows] of GROUPS) {
+      for (const row of rows) {
+        const { container, unmount } = await mountSettingsScreen();
+        await click(container.querySelector<HTMLElement>(`[data-settings-row='${row}']`)!);
+        expect(container.querySelector("[data-settings-menu]"), row).toBeNull();
+        await unmount();
+      }
+    }
+  });
+
+  it("shows current values read from each page's own settings, without changing them", async () => {
+    localStorage.setItem("dithar:quran-journey:notify:v1", JSON.stringify({ enabled: true, time: "20:15" }));
+    const before = JSON.stringify(Object.entries(localStorage).sort());
+    const { container, unmount } = await mountSettingsScreen();
+    const value = (row: string) => container.querySelector(`[data-settings-row='${row}'] [data-settings-value]`)?.textContent ?? null;
+    expect(value("statistics")).toBe("اليوم: 0 من 2");
+    expect(value("favorites")).toBeNull(); // none saved
+    expect(value("location")).toBe("الكويت"); // the fallback the app shows
+    expect(value("prayer-notifications")).toBe("متوقف");
+    expect(value("journey-notify")).toBe("20:15");
+    expect(value("daily-summary")).toBe("متوقف");
+    expect(value("appearance")).toBe("كلاسيكي");
+    expect(JSON.stringify(Object.entries(localStorage).sort())).toBe(before);
+    await unmount();
+  });
+
+  it("opens the Home-screen widget page, with the shared background, apart from Reminders", async () => {
+    const { container, unmount } = await mountSettingsScreen();
+    await click(container.querySelector<HTMLElement>("[data-settings-row='widget']")!);
+    expect(container.querySelector("[data-widget-settings] [data-widget-info]")).not.toBeNull();
+    expect(container.querySelector("[data-widget-settings] [data-reminder-background]")).not.toBeNull();
+    await unmount();
+  });
+});
+
+describe("SettingsScreen — About DITHAR", () => {
+  it("is the last row of the last group, and opens the About page", async () => {
+    const { container, unmount } = await mountSettingsScreen();
+    const rows = [...container.querySelectorAll<HTMLElement>("[data-settings-menu] [data-settings-row]")];
+    expect(rows[rows.length - 1].dataset.settingsRow).toBe("about");
+    await click(rows[rows.length - 1]);
+    expect(container.querySelector("[data-about]")).not.toBeNull();
+    await unmount();
+  });
+});

@@ -10,7 +10,7 @@ import { createRoot } from "react-dom/client";
 import { LanguageProvider } from "../theme/LanguageContext";
 import { LANGUAGE_STORAGE_KEY } from "../lib/appearancePreferences";
 import { SpiritualReminderView } from "./SpiritualReminderView";
-import { RemindersSettingsView } from "./RemindersSettingsView";
+import { RemindersSettingsView, WidgetSettingsView } from "./RemindersSettingsView";
 import { WeeklyScheduleView } from "./WeeklyScheduleView";
 import { DailySummarySettingsView } from "./DailySummarySettingsView";
 import { AudioAdhkarSettingsView } from "./AudioAdhkarSettingsView";
@@ -101,9 +101,9 @@ describe("the full-screen spiritual reminder", () => {
   });
 });
 
-describe("Settings → Reminders & widget", () => {
+describe("Settings → Reminders and Home-screen widget", () => {
   it("is off by default; enabling, choosing kinds and the interval persist", async () => {
-    mount(<RemindersSettingsView onBack={() => {}} />);
+    mount(<RemindersSettingsView onBack={() => {}} onOpenWidget={() => {}} />);
     expect(loadReminderSettings().enabled).toBe(false);
     await click(container.querySelector("[data-reminders-master] [role=switch]")!);
     expect(loadReminderSettings().enabled).toBe(true);
@@ -118,7 +118,7 @@ describe("Settings → Reminders & widget", () => {
   });
 
   it("keeps at least one content kind on", async () => {
-    mount(<RemindersSettingsView onBack={() => {}} />);
+    mount(<RemindersSettingsView onBack={() => {}} onOpenWidget={() => {}} />);
     await click(container.querySelector("[data-category='dua']")!);
     await click(container.querySelector("[data-category='hadith']")!);
     await click(container.querySelector("[data-category='poetry']")!);
@@ -127,13 +127,22 @@ describe("Settings → Reminders & widget", () => {
     expect(loadReminderSettings().categories).toEqual({ dua: false, hadith: false, virtue: true, poetry: false, lataif: false });
   });
 
-  it("chooses a fixed background, explains the widget apart from notifications, and previews full screen", async () => {
-    mount(<RemindersSettingsView onBack={() => {}} />);
+  it("Widget page: chooses a fixed background and explains the widget apart from notifications", async () => {
+    mount(<WidgetSettingsView onBack={() => {}} />);
     const radios = container.querySelectorAll<HTMLInputElement>("input[name='reminder-background']");
     await click(radios[1]);
     await click(container.querySelector("[data-background='arches-dusk']")!);
     expect(loadReminderSettings()).toMatchObject({ backgroundMode: "fixed", fixedBackground: "arches-dusk" });
     expect(container.querySelector("[data-widget-info]")!.textContent).toContain("منفصل عن الإشعارات");
+  });
+
+  it("Reminders page: previews full screen, and links to the shared background on the Widget page", async () => {
+    const onOpenWidget = vi.fn();
+    mount(<RemindersSettingsView onBack={() => {}} onOpenWidget={onOpenWidget} />);
+    expect(container.querySelector("[data-reminder-background]")).toBeNull();
+    expect(container.querySelector("[data-widget-info]")).toBeNull();
+    await click(container.querySelector("[data-open-widget-settings]")!);
+    expect(onOpenWidget).toHaveBeenCalledTimes(1);
     await click(container.querySelector("[data-preview-item]")!);
     expect(container.querySelector("[data-spiritual-reminder]")).not.toBeNull();
   });

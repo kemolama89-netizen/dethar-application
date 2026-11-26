@@ -188,24 +188,19 @@ export function miscDayTimesPush(times: MiscDayTimes = loadMiscDayTimes()): { st
   return { startMinutes: times.start.map(startTimeToMinutes), endMinutes: times.end.map(startTimeToMinutes) };
 }
 
-// ---- Adhan: optional later time per prayer and weekday ------------------
-
-export type AdhanDayPrayer = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
-export const ADHAN_DAY_PRAYERS: readonly AdhanDayPrayer[] = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
-const ADHAN_DAY_TIMES_KEY = "dithar:adhan:day-times:v1";
+// ---- Retired: the Adhan time by day ------------------------------------
 
 /**
- * A later Adhan time for a prayer on chosen weekdays ("" = at the prayer
- * time). It is a delay only: it applies when it falls at or after that
- * day's prayer time and before the next prayer (lib/prayerSchedule.ts
- * upcomingAdhanTimes) — an Adhan is never called before its time.
+ * Earlier versions could delay one prayer's Adhan on chosen weekdays and
+ * stored that here. The feature is gone and nothing reads the key, so it
+ * is deleted on startup and does not linger in storage.
  */
-export function loadAdhanDayTimes(): Record<AdhanDayPrayer, string[]> {
-  const obj = readJson(ADHAN_DAY_TIMES_KEY);
-  return Object.fromEntries(ADHAN_DAY_PRAYERS.map((p) => [p, sevenTimes(obj[p])])) as Record<AdhanDayPrayer, string[]>;
-}
+export const RETIRED_ADHAN_DAY_TIMES_KEY = "dithar:adhan:day-times:v1";
 
-export function saveAdhanDayTimes(prayer: AdhanDayPrayer, times: string[]): void {
-  writeJson(ADHAN_DAY_TIMES_KEY, { ...readJson(ADHAN_DAY_TIMES_KEY), [prayer]: sevenTimes(times) });
-  notify();
+export function discardRetiredAdhanDayTimes(): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(RETIRED_ADHAN_DAY_TIMES_KEY);
+  } catch {
+    // Storage unavailable — nothing reads the key anyway.
+  }
 }

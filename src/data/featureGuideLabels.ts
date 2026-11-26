@@ -143,7 +143,7 @@ export const featureGuideLabels: Record<"ar" | "en", GuideLabels> = {
         points: [
           "تنبيهات الصلاة: اختر الصلوات التي تريد التنبيه لها، والأذان من صوت الأذان.",
           "الأذكار الصوتية: تنبيه قبل البدء بدقيقة، وأدوات التحكم أثناء التشغيل.",
-          "التذكيرات والودجت: دعاء أو حديث أو فضل ذكر أو شعر داخل الفترة التي تختارها. وإن أوقفت «إظهار التذكير كإشعار» يبقى الودجت يتجدّد.",
+          "التذكيرات: دعاء أو حديث أو فضل ذكر أو شعر داخل الفترة التي تختارها. وإن أوقفت «إظهار التذكير كإشعار» يبقى الودجت يتجدّد.",
           "تنبيهات الأوقات (في صفحة التذكيرات): قبل العصر، ويوم الجمعة، وتذكير سورة الكهف، والأيام البيض.",
           "ملخص نهاية اليوم، وإشعار رحلة القرآن: كلٌّ في وقت تختاره.",
           "لمس أي إشعار يفتح المكان الخاص به في التطبيق.",
@@ -284,7 +284,7 @@ export const featureGuideLabels: Record<"ar" | "en", GuideLabels> = {
         points: [
           "Prayer notifications: choose which prayers to be notified for; the adhan is in Adhan audio.",
           "Audio Adhkar: a notice one minute before it starts, and controls while it plays.",
-          "Reminders & widget: a dua, hadith, virtue of dhikr or poetry within the period you choose. If you turn off «Show reminders as notifications», the widget still refreshes.",
+          "Reminders: a dua, hadith, virtue of dhikr or poetry within the period you choose. If you turn off «Show reminders as notifications», the widget still refreshes.",
           "Time-based reminders (on the Reminders page): before Asr, on Friday, the Surah Al-Kahf reminder, and the White Days.",
           "The end-of-day summary and the Qur'an Journey notification: each at a time you choose.",
           "Tapping any notification opens its place in the app.",
