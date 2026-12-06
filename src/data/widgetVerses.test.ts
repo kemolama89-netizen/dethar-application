@@ -14,6 +14,12 @@ describe("WIDGET_VERSES", () => {
   it("renders cleanly in the widget", () => {
     for (const v of WIDGET_VERSES) expect(widgetTextProblem(v.textAr), v.verseKey).toBeNull();
   });
+  it("is shown as its verified source text, waqf signs included, character for character", () => {
+    for (const v of WIDGET_VERSES) {
+      expect(findReminderCandidate(`lataif:verse:${v.id}`)?.textAr, v.verseKey).toBe(v.sourceTextAr);
+      expect(widgetTextProblem(v.sourceTextAr), v.verseKey).toBeNull();
+    }
+  });
   it("cites the surah and verse it comes from", () => {
     for (const v of WIDGET_VERSES) {
       const [, ayah] = v.verseKey.split(":");

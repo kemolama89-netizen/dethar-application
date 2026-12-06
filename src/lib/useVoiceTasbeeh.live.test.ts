@@ -15,7 +15,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { useVoiceTasbeeh, type VoiceTasbeehStatus, RECOGNIZER_STALL_THRESHOLD_MS } from "./useVoiceTasbeeh";
+import {
+  useVoiceTasbeeh,
+  type VoiceTasbeehStatus,
+  RECOGNIZER_STALL_THRESHOLD_MS,
+  MAX_CONSECUTIVE_GENERIC_ERRORS,
+  RESTART_BACKOFF_MS,
+} from "./useVoiceTasbeeh";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -309,81 +315,118 @@ describe("useVoiceTasbeeh lifecycle", () => {
     await unmount();
   });
 
-  it("restarts after a couple of generic errors, but stops outright instead of restarting forever", async () => {
-    // Regression coverage for the native-Android-speech-recognition work:
-    // a persistent, non-benign error (e.g. no network reachable) must not
-    // restart indefinitely, bounded only by the 60s inactivity watchdog —
-    // see MAX_CONSECUTIVE_GENERIC_ERRORS in useVoiceTasbeeh.ts.
+  // Transient errors (2026-12-04): retried after a growing pause
+  // (RESTART_BACKOFF_MS), invisibly — the status stays "listening", no
+  // warning — and only MAX_CONSECUTIVE_GENERIC_ERRORS in a row with no result
+  // stop it, then with the "error" status. Replaces the earlier contract
+  // (immediate restart, "error" flashed on every error, stop after 3).
+  async function failCurrent(error: string) {
+    const instance = FakeSpeechRecognition.instances[FakeSpeechRecognition.instances.length - 1];
+    await act(async () => {
+      instance.fireError(error);
+      instance.fireBrowserForcedEnd();
+    });
+  }
+
+  it("retries transient errors after a growing pause without showing an error, then stops outright", async () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = await mount({ enabled: true, targetPhrase: "سبحان الله" });
+      await act(async () => FakeSpeechRecognition.instances[0].fireStart());
+
+      for (let n = 1; n < MAX_CONSECUTIVE_GENERIC_ERRORS; n++) {
+        await failCurrent(n % 2 ? "network" : "busy");
+        expect(latestResult?.status).toBe("listening"); // never a visible warning for a recoverable error
+        const before = FakeSpeechRecognition.instances.length;
+        const pause = RESTART_BACKOFF_MS[Math.min(n, RESTART_BACKOFF_MS.length) - 1];
+        await act(async () => void (await vi.advanceTimersByTimeAsync(pause - 1)));
+        expect(FakeSpeechRecognition.instances.length).toBe(before); // still waiting: no rapid-fire restart
+        await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
+        expect(FakeSpeechRecognition.instances.length).toBe(before + 1);
+        await act(async () => FakeSpeechRecognition.instances[before].fireStart());
+      }
+
+      // The limit: stops, says so, and never restarts.
+      const count = FakeSpeechRecognition.instances.length;
+      await failCurrent("network");
+      expect(latestResult?.status).toBe("error");
+      await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+      expect(FakeSpeechRecognition.instances.length).toBe(count);
+      await unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a genuine result in between resets the transient-error streak and the pause", async () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = await mount({ enabled: true, targetPhrase: "سبحان الله" });
+      await act(async () => FakeSpeechRecognition.instances[0].fireStart());
+      for (let n = 1; n < MAX_CONSECUTIVE_GENERIC_ERRORS; n++) {
+        await failCurrent("network");
+        await act(async () => void (await vi.advanceTimersByTimeAsync(RESTART_BACKOFF_MS[RESTART_BACKOFF_MS.length - 1])));
+        await act(async () => FakeSpeechRecognition.instances[FakeSpeechRecognition.instances.length - 1].fireStart());
+      }
+      await act(async () => FakeSpeechRecognition.instances[FakeSpeechRecognition.instances.length - 1].fireResult(0, "سبحان الله", true));
+      expect(matchLog).toEqual([1]);
+
+      // Had the streak not reset, this would have been the stopping error.
+      const before = FakeSpeechRecognition.instances.length;
+      await failCurrent("network");
+      expect(latestResult?.status).toBe("listening");
+      await act(async () => void (await vi.advanceTimersByTimeAsync(RESTART_BACKOFF_MS[0]))); // back to the shortest pause
+      expect(FakeSpeechRecognition.instances.length).toBe(before + 1);
+      await unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("silence after listening began is not an error: it restarts at once, with no pause", async () => {
     const { unmount } = await mount({ enabled: true, targetPhrase: "سبحان الله" });
-    await act(async () => {
-      FakeSpeechRecognition.instances[0].fireStart();
-    });
-
-    // First generic error: still under the threshold — restarts normally,
-    // exactly like any other transient recoverable failure.
-    await act(async () => {
-      FakeSpeechRecognition.instances[0].fireError("network");
-      FakeSpeechRecognition.instances[0].fireBrowserForcedEnd();
-    });
-    expect(latestResult?.status).toBe("error");
-    expect(FakeSpeechRecognition.instances.length).toBe(2);
-
-    // Second consecutive generic error: still under the threshold.
-    await act(async () => {
-      FakeSpeechRecognition.instances[1].fireStart();
-      FakeSpeechRecognition.instances[1].fireError("network");
-      FakeSpeechRecognition.instances[1].fireBrowserForcedEnd();
-    });
-    expect(FakeSpeechRecognition.instances.length).toBe(3);
-
-    // Third consecutive generic error: hits the threshold — stops outright,
-    // no further restart/instance is created.
-    await act(async () => {
-      FakeSpeechRecognition.instances[2].fireStart();
-      FakeSpeechRecognition.instances[2].fireError("network");
-      FakeSpeechRecognition.instances[2].fireBrowserForcedEnd();
-    });
-    expect(latestResult?.status).toBe("error");
-    expect(FakeSpeechRecognition.instances.length).toBe(3);
+    for (let i = 0; i < 8; i++) {
+      await act(async () => FakeSpeechRecognition.instances[i].fireStart());
+      await failCurrent("no-speech");
+      expect(FakeSpeechRecognition.instances.length).toBe(i + 2);
+      expect(latestResult?.status).toBe("listening");
+    }
     await unmount();
   });
 
-  it("a genuine result in between resets the consecutive-generic-error streak", async () => {
-    const { unmount } = await mount({ enabled: true, targetPhrase: "سبحان الله" });
-    await act(async () => {
-      FakeSpeechRecognition.instances[0].fireStart();
-    });
+  it("disabling during a retry pause cancels the pending restart", async () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender, unmount } = await mount({ enabled: true, targetPhrase: "سبحان الله" });
+      await act(async () => FakeSpeechRecognition.instances[0].fireStart());
+      await failCurrent("busy");
+      await rerender({ enabled: false, targetPhrase: "سبحان الله" });
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+      expect(FakeSpeechRecognition.instances.length).toBe(1);
+      expect(latestResult?.status).toBe("idle");
+      await unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-    // Two generic errors, then a real result in between resets the streak.
-    await act(async () => {
-      FakeSpeechRecognition.instances[0].fireError("network");
-      FakeSpeechRecognition.instances[0].fireBrowserForcedEnd();
-    });
-    await act(async () => {
-      FakeSpeechRecognition.instances[1].fireStart();
-      FakeSpeechRecognition.instances[1].fireError("network");
-      FakeSpeechRecognition.instances[1].fireBrowserForcedEnd();
-    });
-    await act(async () => {
-      FakeSpeechRecognition.instances[2].fireStart();
-      FakeSpeechRecognition.instances[2].fireResult(0, "سبحان الله", true);
-    });
-
-    // Two MORE generic errors after the reset should still be tolerated —
-    // if the streak hadn't reset, this third-in-a-row-since-mount error
-    // would have tripped the breaker instead of restarting again.
-    await act(async () => {
-      FakeSpeechRecognition.instances[2].fireError("network");
-      FakeSpeechRecognition.instances[2].fireBrowserForcedEnd();
-    });
-    expect(FakeSpeechRecognition.instances.length).toBe(4);
-    await act(async () => {
-      FakeSpeechRecognition.instances[3].fireStart();
-      FakeSpeechRecognition.instances[3].fireError("network");
-      FakeSpeechRecognition.instances[3].fireBrowserForcedEnd();
-    });
-    expect(FakeSpeechRecognition.instances.length).toBe(5);
-    await unmount();
+  it("switching dhikr during a retry pause starts exactly one recognizer at once, for the new dhikr", async () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender, unmount } = await mount({ enabled: true, targetPhrase: "سبحان الله" });
+      await act(async () => FakeSpeechRecognition.instances[0].fireStart());
+      await failCurrent("busy");
+      await rerender({ enabled: true, targetPhrase: "الحمد لله" });
+      expect(FakeSpeechRecognition.instances.length).toBe(2);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+      expect(FakeSpeechRecognition.instances.length).toBe(2); // the cancelled pause never adds a second one
+      await act(async () => FakeSpeechRecognition.instances[1].fireStart());
+      await act(async () => FakeSpeechRecognition.instances[1].fireResult(0, "الحمد لله", true));
+      expect(matchCreditLog).toEqual([{ times: 1, targetPhrase: "الحمد لله" }]);
+      await unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports unsupported when no SpeechRecognition constructor exists", async () => {

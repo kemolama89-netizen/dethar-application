@@ -2,7 +2,7 @@ import { useLanguage } from "../theme/LanguageContext";
 import { weeklyScheduleLabels } from "../data/scheduleLabels";
 import { WEEKDAYS } from "../lib/weeklySchedule";
 
-const INPUT_CLASS = "rounded-lg border px-2 py-1 text-[13px]";
+const INPUT_CLASS = "min-h-[44px] rounded-lg border px-2 py-1 text-[13px]";
 const INPUT_STYLE = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)", color: "var(--color-text-primary)" };
 const muted = { color: "var(--color-text-muted)" };
 const primaryText = { color: "var(--color-text-primary)" };

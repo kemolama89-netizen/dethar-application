@@ -58,6 +58,9 @@ object RemindersScheduler {
         armSummary(context, now)
         armWidgetRefresh(context, now)
         TimedContentScheduler.arm(context, now)
+        EncouragementScheduler.restoreCard(context, now)
+        // A time that came while the phone was off (or the alarm was lost) is decided now; otherwise just re-armed.
+        EncouragementScheduler.catchUp(context, "catch-up:reschedule", now) ?: EncouragementScheduler.arm(context, now)
     }
 
     fun armReminder(context: Context, now: Long = System.currentTimeMillis()) {
@@ -249,17 +252,27 @@ object RemindersScheduler {
     private const val SUMMARY_NOTIFICATION_ID = 7411
 }
 
-/** Reminder, summary and widget-refresh alarms. Not exported: only AlarmManager reaches it. */
+/**
+ * Reminder, summary, timed-content, encouragement and widget-refresh alarms. Not exported: only
+ * AlarmManager reaches it. Every action aimed here needs a branch (ReceiverRoutingTest).
+ */
 class RemindersReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             RemindersScheduler.ACTION_REMINDER -> RemindersScheduler.deliverReminder(context)
             RemindersScheduler.ACTION_SUMMARY -> RemindersScheduler.deliverSummary(context)
             TimedContentScheduler.ACTION_TIMED -> TimedContentScheduler.deliver(context)
+            EncouragementScheduler.ACTION -> EncouragementScheduler.deliver(context)
+            EncouragementScheduler.ACTION_CARD_DISMISSED -> EncouragementScheduler.onCardDismissed(context, intent.getStringExtra(EncouragementScheduler.EXTRA_KEY))
             RemindersScheduler.ACTION_WIDGET_REFRESH -> {
                 WidgetRenderer.updateAll(context)
                 RemindersScheduler.armWidgetRefresh(context)
             }
+        }
+        // DITHAR is running anyway: an encouragement time whose own alarm the phone held back is decided
+        // now (after this reminder, so the usual gap between two reminders still applies).
+        if (intent.action != EncouragementScheduler.ACTION && intent.action != EncouragementScheduler.ACTION_CARD_DISMISSED) {
+            EncouragementScheduler.catchUp(context, "catch-up:${intent.action?.substringAfterLast('.')}")
         }
     }
 }

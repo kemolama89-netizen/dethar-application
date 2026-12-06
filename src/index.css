@@ -865,6 +865,62 @@ html[data-look="night"]:not([data-look-off]) .device-screen {
   padding-block: 6px;
 }
 
+/* Home on a short screen (2026-11-29): the whole Home fits without scrolling on common phones. Keyed on
+   the available HEIGHT only — on Android it is what's left after the status and navigation bars (the
+   WebView is padded by them: no viewport-fit=cover) — so a tall screen is unchanged. Only spacing, the
+   logo, the lamp artwork and the arch's empty crown shrink: no element is removed, no text gets smaller,
+   every touch target stays at least 44px. Shorter still (very short screens, large system text, a long
+   «مختارات اليوم» text), the screen scrolls inside its frame as before. */
+/* First tier: up to 830px tall, or 860px on a wide phone (its text and arch are larger). A screen that
+   already fits (e.g. 390x844) is left exactly as it was. */
+@media (max-height: 830px), (max-height: 860px) and (min-width: 420px) {
+  .dithar-home-screen .dithar-home-dashboard {
+    gap: 6px;
+    padding-block: 3px;
+  }
+  .dithar-home-screen .dithar-hero__title {
+    padding-block: 6px 4px;
+  }
+  .dithar-home-screen .dithar-niche__progress {
+    margin-block: 4px 5px;
+  }
+  .dithar-home-screen .dithar-hero__switches {
+    padding-block: 4px;
+  }
+  .dithar-home-screen .dithar-daily-pick,
+  .dithar-home-screen .dithar-counts {
+    padding-block: 4px;
+  }
+}
+/* Second tier, 790px and less (the logo only from 701px: at 700px and less the smaller logos above keep applying). */
+@media (max-height: 790px) and (min-height: 701px) {
+  .dithar-home-screen {
+    --logo-display: clamp(60px, calc(12vw + 16px), 78px);
+    --logo-budget: calc(var(--logo-display) - 8px);
+  }
+}
+@media (max-height: 790px) {
+  .dithar-home-screen {
+    --home-header-mt: 2px;
+  }
+  /* The crown above «الصلاة القادمة» is sky: lower on a short screen (the name's lift is measured, so it follows). */
+  .dithar-home-screen .dithar-hero {
+    --dithar-crown: clamp(60px, min(30cqi, 10vh), 170px);
+  }
+  .dithar-home-screen .dithar-lamp__art {
+    width: clamp(34px, min(14.2cqi, 5vh), 54px);
+  }
+  .dithar-home-screen .dithar-home-dashboard {
+    gap: 5px;
+  }
+  .dithar-home-screen .dithar-prayer-time {
+    padding-block: 3px 4px;
+  }
+  .dithar-home-screen nav.dithar-glass {
+    padding-top: 6px;
+  }
+}
+
 /* The logo: on a dark look the artwork's navy wordmark is shown in gold over the dark page. */
 .dithar-logo-art {
   position: relative;

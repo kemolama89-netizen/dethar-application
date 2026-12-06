@@ -1,0 +1,82 @@
+/* «اختبر محفوظك» (Phase 5): the covered page and the verified text inside it. */
+
+/* The same bundled Uthmani face as the reader's verse text (quranReader.css), declared here too
+   because the reader's stylesheet loads only with the reader. Same file, so the browser shares it. */
+@font-face {
+  font-family: "Scheherazade New";
+  src: url("../assets/fonts/scheherazade-new/ScheherazadeNew-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
+/* The covered page: its own surface (a step from the plan's cards), a double gold rule like a
+   Mushaf frame, and a fixed minimum height, so covered and revealed share one frame and one top
+   edge. It grows with the passage: never an inner scroll, never a max-height, never truncation. */
+.dithar-hifz-page {
+  position: relative;
+  min-height: 220px;
+  border-radius: 18px;
+  padding: 22px 18px;
+  /* From the look's own page colour (navy in Night, green-ivory in Nature…), warmed with gold. */
+  background: color-mix(in srgb, var(--color-bg) 86%, var(--color-gold) 14%);
+  box-shadow:
+    inset 0 0 0 1px var(--color-gold),
+    inset 0 0 0 5px color-mix(in srgb, var(--color-bg) 86%, var(--color-gold) 14%),
+    inset 0 0 0 6px var(--color-gold-soft);
+}
+.dithar-hifz-page[data-state="covered"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+}
+
+/* The verified text: as stored, untouched; the reader's face, size and spacing for verse text. */
+.dithar-hifz-text {
+  font-family: "Scheherazade New", var(--font-display);
+  font-size: 22px;
+  line-height: 2.15;
+  color: var(--color-text-primary);
+  text-align: justify;
+  text-align-last: right;
+  overflow-wrap: break-word;
+}
+.dithar-hifz-text .dithar-hifz-ayah-no {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--color-gold);
+  margin-inline: 4px;
+  white-space: nowrap;
+}
+
+/* The boundary cues on the covered page: the starting verse's opening words and the ending verse's
+   final words, in the same Uthmani face as the revealed text. Exact words; they wrap, never truncate. */
+.dithar-hifz-cue {
+  font-family: "Scheherazade New", var(--font-display);
+  font-size: 22px;
+  line-height: 1.9;
+  color: var(--color-text-primary);
+  overflow-wrap: break-word;
+}
+
+/* The verse end inside a stopping phrase that spans two verses: a plain gold ring, deliberately
+   without a number (the ending verse number is never shown before the reveal). */
+.dithar-hifz-cue-break {
+  display: inline-block;
+  width: 0.62em;
+  height: 0.62em;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--color-gold);
+  vertical-align: middle;
+}
+
+/* The save bar stays in reach once a response is chosen, so the optional details never stand
+   between the user and «احفظ». */
+.dithar-hifz-savebar {
+  position: sticky;
+  bottom: 0;
+  padding-top: 12px;
+  padding-bottom: 10px;
+  background: linear-gradient(to bottom, transparent, var(--color-bg) 28%);
+}

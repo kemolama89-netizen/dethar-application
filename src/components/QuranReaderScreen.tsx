@@ -9,7 +9,7 @@ import { FirstVisitHint } from "./FirstVisitHint";
 import { onboardingLabels } from "../data/onboardingLabels";
 import { quranLabels } from "../data/quranLabels";
 import { QURAN_VERSES, TANZIL_NOTICE, pageOpeningWords } from "../lib/quranText";
-import { JUZ_STARTS, MUSHAF_SHOWN_BOX, SURAH_META, TOTAL_PAGES, arabicDigits, hizbOf, juzOf, mushafViewBox, pageOf, pageVerses, quarterMarksOnPage, quarterStart, quarterStartsOnPage, surahMeta } from "../lib/quranMeta";
+import { JUZ_STARTS, MUSHAF_SHOWN_BOX, SURAH_META, TOTAL_PAGES, arabicDigits, hizbOf, juzOf, mushafViewBox, pageOf, pageVerses, quarterMarksOnPage, quarterOf, quarterStart, quarterStartsOnPage, surahMeta } from "../lib/quranMeta";
 import { QURAN_SEARCH_MIN, normalizeQuery, searchQuran } from "../lib/quranSearch";
 import { lockReaderOrientation } from "../lib/orientationNative";
 import {
@@ -73,6 +73,12 @@ export interface QuranTarget {
   found?: string[];
   /** A global-search Tafsir result (components/GlobalSearchScreen.tsx): the verse's Tafsir opens over its page, in this book. */
   tafsir?: TafsirBook;
+  /**
+   * Opened to look at a passage (from «محفوظي»'s map): the user's own reading position
+   * («متابعة القراءة») is never saved while this target is open. Choosing another surah or
+   * bookmark inside the reader opens an ordinary target again, which saves as before.
+   */
+  keepPosition?: boolean;
 }
 
 const POSITION_SAVE_DELAY_MS = 500;
@@ -515,16 +521,38 @@ function parseVerseKey(key: string): QuranTarget {
 
 /** Room under the page for its printed number and the next page's opening words, and above it (px). */
 const FOLIO_PX = 30;
-const TOP_PAD_PX = 4;
-/** Room at each side of the page for the edges of the leaves beneath it (quranReader.css). */
-const PAGE_EDGES_PX = 7;
+const TOP_PAD_PX = 2;
+/**
+ * The slim margin at the page's inner side (px): the page is otherwise as wide as the screen allows, but its
+ * letters stay clear of the screen's edge — on a curved-edge phone they would bend round it.
+ */
+const PAGE_EDGES_PX = 4;
+/**
+ * Room at the page's OUTER side (px) for the edges of the leaves beneath it, as in a printed Mushaf
+ * (quranReader.css, data-leaves) — the right on a right-hand (odd) page, the left on a left-hand (even) one.
+ * The same 7px as before the page was enlarged, so the leaves show exactly as they did. Matches the margin
+ * in quranReader.css (.dithar-mushaf-leaf[data-leaf-side]).
+ */
+const LEAF_EDGES_PX = 7;
+/**
+ * The page head (Surah · Juz · Hizb · Quarter, 2026-12-06) is shown in the empty band above a centred page
+ * only when that band is at least this tall (px); on shorter screens the toolbar's light tap still shows it.
+ */
+const PAGE_HEAD_MIN_GAP_PX = 40;
 /**
  * Where the side panel (the page's Tafsir) sits: always on the screen's LEFT — on every page (odd or even), every screen and
  * in both languages — never after the page's outer margin. (A physical side, so not mirrored for RTL.)
  */
 const WORD_MEANINGS_SIDE = "left" as const;
-/** The closed side panel's book icon (px). */
-const WORD_ICON_PX = 28;
+/** The closed side panel's book icon (px): what is drawn. */
+const WORD_ICON_PX = 34;
+/** Its earlier size: used only where even the 34 px icon finds no free spot beside the page (very short screens). */
+const WORD_ICON_SMALL_PX = 28;
+/**
+ * Its whole tap area (px), drawn around the icon by its own invisible ring (wordMeanings.css): the spot is
+ * found for this size, so the ring too stays clear of the page, its number and the catchword.
+ */
+const WORD_ICON_HIT_PX = 44;
 /** A press held this long on a verse selects it (a tap only shows or hides the controls). */
 const LONG_PRESS_MS = 450;
 
@@ -577,7 +605,7 @@ function MushafSheet({
     press.current = null;
   };
   return (
-    <div className="dithar-mushaf-leaf" style={style} data-quran-leaf={page}>
+    <div className="dithar-mushaf-leaf" style={style} data-quran-leaf={page} data-leaf-side={folioSide(page)}>
       {failed ? (
         <p className="m-auto px-4 py-10 text-center text-[13px]" style={{ color: "var(--color-text-muted)", width: width || undefined }} role="alert" data-quran-load-error="">
           {t.loadError}
@@ -740,7 +768,7 @@ function MushafFolio({ page, main = false }: { page: number; main?: boolean }) {
 /** A copy of a page and its number — what is drawn while a page turns (PageTurn); it has no verse shapes. */
 function MushafLeafCopy({ page, width, height, leafRef, children }: { page: number; width: number; height: number; leafRef?: Ref<HTMLDivElement>; children?: ReactNode }) {
   return (
-    <div className="dithar-mushaf-leaf" ref={leafRef}>
+    <div className="dithar-mushaf-leaf" ref={leafRef} data-leaf-side={folioSide(page)}>
       <div className="dithar-mushaf-sheet" style={{ width, height }} data-leaves={folioSide(page)}>
         <MushafArt page={page} />
         {children}
@@ -872,7 +900,7 @@ function MushafReader({
   }, []);
   // Closed, it leaves only a small book icon beside the page (where one fits), and reopens where it was scrolled to on this page.
   const wordFloatScroll = useRef(0);
-  const [wordIcon, setWordIcon] = useState<{ left: number; top: number } | null>(null);
+  const [wordIcon, setWordIcon] = useState<{ left: number; top: number; size: number; ring: boolean } | null>(null);
   const [panel, setPanel] = useState<null | "goto" | "settings" | "about" | "search">(null);
   // The controls are hidden while reading. A tap on the page shows them as a light overlay ABOVE the
   // page; another tap hides them. They never take room from the page and never move it.
@@ -884,11 +912,13 @@ function MushafReader({
   const pendingVerse = useRef<string | null>(verseKey(target.surah, target.ayah));
   const longPressed = useRef(false);
 
+  // A look from «محفوظي» (target.keepPosition) never moves the reading position.
+  const keepPosition = target.keepPosition === true;
   const saveNow = useCallback(() => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     saveTimer.current = null;
-    saveQuranPosition(positionRef.current.surah, positionRef.current.ayah);
-  }, []);
+    if (!keepPosition) saveQuranPosition(positionRef.current.surah, positionRef.current.ayah);
+  }, [keepPosition]);
 
   const moveTo = useCallback(
     (p: QuranTarget, when: "now" | "soon") => {
@@ -910,8 +940,8 @@ function MushafReader({
 
   // Opening saves the exact verse opened at (the saved position, a bookmark, or a chosen verse).
   useEffect(() => {
-    saveQuranPosition(target.surah, target.ayah);
-  }, [target.surah, target.ayah]);
+    if (!keepPosition) saveQuranPosition(target.surah, target.ayah);
+  }, [target.surah, target.ayah, keepPosition]);
 
   // Saved on leaving the reader and when the app goes to the background.
   useEffect(() => {
@@ -959,7 +989,7 @@ function MushafReader({
   /** A page's size on this screen, at a zoom. */
   const fitSheet = (p: number, z: number) => {
     const aspect = pageAspect(p);
-    const room = Math.max(0, area.w - 2 * PAGE_EDGES_PX);
+    const room = Math.max(0, area.w - PAGE_EDGES_PX - LEAF_EDGES_PX);
     const base = !measured ? 0 : wide ? room : Math.min(room, Math.max(0, area.h - FOLIO_PX - TOP_PAD_PX) * aspect);
     const w = Math.floor(base * z);
     return { w, h: Math.floor(w / aspect) };
@@ -1241,12 +1271,31 @@ function MushafReader({
     const folio = bodyRef.current?.querySelector<HTMLElement>("[data-quran-folio]") ?? null;
     const avoid = [...(folio?.querySelectorAll<HTMLElement>(".dithar-mushaf-folio-number, [data-quran-next-cue]") ?? [])].map((el) => el.getBoundingClientRect());
     const box = stage.getBoundingClientRect();
-    const spot =
-      (sheet && findWordIconSpot({ area: box, page: sheet.getBoundingClientRect(), folio: folio?.getBoundingClientRect() ?? null, avoid, side: WORD_MEANINGS_SIDE, size: WORD_ICON_PX })) ||
-      { left: box.left + 10, top: box.top + (box.bottom - box.top - WORD_ICON_PX) / 2 };
+    // The largest that stays clear of the page: the icon with its whole tap ring, else the icon alone (its tap area
+    // then its own circle), else its earlier, smaller size — never a bigger icon over the page where a smaller one fit.
+    const pageBox = sheet?.getBoundingClientRect();
+    const folioBox = folio?.getBoundingClientRect() ?? null;
+    const fit = (size: number) => (pageBox ? findWordIconSpot({ area: box, page: pageBox, folio: folioBox, avoid, side: WORD_MEANINGS_SIDE, size }) : null);
+    // Its place stays where it always was: a larger size is used only where it lands on the same side of the
+    // page (above or below it) as the earlier, smaller icon would.
+    const small = fit(WORD_ICON_SMALL_PX);
+    const side = (spot: { top: number } | null, size: number) => (spot && pageBox ? (spot.top + size / 2 < pageBox.top ? "above" : "below") : null);
+    const samePlace = (spot: { top: number } | null, size: number) => !!spot && (!small || side(spot, size) === side(small, WORD_ICON_SMALL_PX));
+    const ringedSpot = fit(WORD_ICON_HIT_PX);
+    const ringed = samePlace(ringedSpot, WORD_ICON_HIT_PX) ? ringedSpot : null;
+    const plainSpot = ringed ? null : fit(WORD_ICON_PX);
+    const plain = samePlace(plainSpot, WORD_ICON_PX) ? plainSpot : null;
+    const inset = (WORD_ICON_HIT_PX - WORD_ICON_PX) / 2;
+    const spot = ringed
+      ? { left: ringed.left + inset, top: ringed.top + inset, size: WORD_ICON_PX, ring: true }
+      : plain
+        ? { ...plain, size: WORD_ICON_PX, ring: false }
+        : small
+          ? { ...small, size: WORD_ICON_SMALL_PX, ring: false }
+          : { left: box.left + 10, top: box.top + (box.bottom - box.top - WORD_ICON_PX) / 2, size: WORD_ICON_PX, ring: false };
     const r = reader.getBoundingClientRect();
-    const next = { left: Math.round(spot.left - r.left), top: Math.round(spot.top - r.top) };
-    setWordIcon((cur) => (cur && next && cur.left === next.left && cur.top === next.top ? cur : next));
+    const next = { left: Math.round(spot.left - r.left), top: Math.round(spot.top - r.top), size: spot.size, ring: spot.ring };
+    setWordIcon((cur) => (cur && cur.left === next.left && cur.top === next.top && cur.size === next.size && cur.ring === next.ring ? cur : next));
   }, [wordFloatAvailable, wordFloatOpen, page, sheetWidth, sheetHeight, area.w, area.h, zoom]);
   // The open panel, level with the page: from the page's top edge to its bottom edge, as much of it as
   // is on the screen (a page taller than the screen scrolls; the panel keeps to the visible part of it,
@@ -1395,6 +1444,14 @@ function MushafReader({
   const juz = juzOf(firstOnPage[0], firstOnPage[1]);
   const hizb = hizbOf(firstOnPage[0], firstOnPage[1]);
   const quarters = quarterStartsOnPage(page);
+  // The page head: the same page-start rule as the Juz and Hizb above (the page's first verse), from the
+  // same metadata (lib/quranMeta.ts: SURAH_META, JUZ_STARTS, QUARTER_STARTS / PRINT_QUARTER_STARTS).
+  // Drawn in the band the centred page leaves above it — (body height − page − folio) ÷ 2, as `margin: auto`
+  // places it — and only when that band holds it: never over a zoomed, scrolling or landscape page, and
+  // not while the toolbar (which shows the same) is open. It takes no room and no touch from the page.
+  const headQuarter = quarterOf(firstOnPage[0], firstOnPage[1]);
+  const headGap = measured && !wide && !zoomed && !scrollable ? Math.floor((area.h - sheetHeight - FOLIO_PX) / 2) : 0;
+  const showHead = !controls && headGap >= PAGE_HEAD_MIN_GAP_PX && juz !== null && hizb !== null && headQuarter !== null;
   const panelTitle = panel === "goto" ? t.goTo : panel === "settings" ? t.settings : panel === "search" ? t.search : t.about;
   const iconButton = "flex h-9 w-9 shrink-0 items-center justify-center rounded-full disabled:opacity-35";
   const plain = { color: "var(--color-text-primary)" };
@@ -1503,6 +1560,30 @@ function MushafReader({
               </div>
             </div>
           )}
+          {/* The page head, like a printed Mushaf's top margin: the Surah at the reading start, the Juz, Hizb
+              and quarter at the other end, over the page's own width. Touches pass through to the page. */}
+          {showHead && (
+            <div
+              className="dithar-mushaf-head"
+              dir={dir}
+              lang={language}
+              style={(() => {
+                // The page's edges (margin: auto centres it; the leaves' room is on its outer side).
+                const extra = Math.max(0, area.w - sheetWidth - PAGE_EDGES_PX - LEAF_EDGES_PX) / 2;
+                const leaves = folioSide(page) === "left";
+                return { height: headGap, left: (leaves ? LEAF_EDGES_PX : PAGE_EDGES_PX) + extra, right: (leaves ? PAGE_EDGES_PX : LEAF_EDGES_PX) + extra };
+              })()}
+              data-quran-page-head={page}
+            >
+              <span className="dithar-mushaf-head-surah" data-quran-head-surah={firstOnPage[0]}>
+                {t.surah(surahName(firstOnPage[0], language))}
+              </span>
+              <span className="dithar-mushaf-head-divisions" data-quran-head-juz={juz} data-quran-head-hizb={hizb} data-quran-head-quarter={headQuarter!.part + 1}>
+                {/* «·» beside Arabic-Indic digits reads as a zero (٠), so Arabic separates with «،». */}
+                {[t.juz(digits(juz!)), t.hizb(digits(hizb!)), t.quarterNo(digits(headQuarter!.part + 1))].join(language === "ar" ? "، " : " · ")}
+              </span>
+            </div>
+          )}
         </article>
       </div>
 
@@ -1535,7 +1616,7 @@ function MushafReader({
         />
       )}
       {wordFloatAvailable && !wordFloatOpen && wordIcon && !controls && !panel && !booklet && (
-        <WordMeaningsIcon left={wordIcon.left} top={wordIcon.top} size={WORD_ICON_PX} onOpen={() => setWordFloatOpen(true)} label={t.pageTafsirOpen} title={t.pageTafsir} />
+        <WordMeaningsIcon left={wordIcon.left} top={wordIcon.top} size={wordIcon.size} ring={wordIcon.ring} onOpen={() => setWordFloatOpen(true)} label={t.pageTafsirOpen} title={t.pageTafsir} />
       )}
       {!controls && !found && !booklet && (
         <p className="dithar-quran-hint" aria-hidden="true" data-quran-tap-hint="">
@@ -1916,7 +1997,7 @@ function GoToPanel({ page, position, onOpen }: { page: number; position: QuranTa
   const digits = (n: number) => (language === "ar" ? arabicDigits(n) : String(n));
   const [surah, setSurah] = useState(position.surah);
   const count = surahMeta(surah)?.ayahCount ?? 1;
-  const field = "w-full rounded-xl border px-3 py-2 text-[13px]";
+  const field = "min-h-[44px] w-full rounded-xl border px-3 py-2 text-[13px]";
   const fieldStyle = { borderColor: "var(--color-gold-soft)", background: "var(--color-bg)", color: "var(--color-text-primary)" };
   const [pageInput, setPageInput] = useState(String(page));
   const typed = Number(pageInput);

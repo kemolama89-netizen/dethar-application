@@ -232,7 +232,7 @@ function describe(item: ReminderItem): CatalogItem {
       url: v.url,
       translationSource: "Saheeh International (quran.com translation 20)",
       storage: `src/data/widgetVerses.ts → WIDGET_VERSES (${v.id})`,
-      dataNote: `Checked against ${WIDGET_VERSE_SOURCE_CHECK}; only the waqf marks were removed.`,
+      dataNote: `Checked against ${WIDGET_VERSE_SOURCE_CHECK}; shown exactly as fetched, waqf signs included.`,
     });
   } else {
     const added = lataif.get(item.id);

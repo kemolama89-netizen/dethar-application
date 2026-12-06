@@ -47,8 +47,14 @@ object RecognitionSoundsPolicy {
      */
     val RESTORABLE = listOf(STREAM_SYSTEM, STREAM_MUSIC, STREAM_NOTIFICATION)
 
-    /** What "off" mutes for this listening session: system sounds, and media only while no other app plays any. */
-    fun streamsToMute(otherMediaPlaying: Boolean): List<Int> = if (otherMediaPlaying) listOf(STREAM_SYSTEM) else listOf(STREAM_SYSTEM, STREAM_MUSIC)
+    /**
+     * What "off" mutes for this listening session: system sounds, and media only while no other app
+     * plays any. [systemLinkedToRinger]: on this device muting system sounds was once found to change
+     * the ringer mode (the system stream follows the ringer), so it is never tried again — the
+     * ringer, vibration and Do Not Disturb are left alone, not switched and switched back each session.
+     */
+    fun streamsToMute(otherMediaPlaying: Boolean, systemLinkedToRinger: Boolean = false): List<Int> =
+        listOfNotNull(STREAM_SYSTEM.takeUnless { systemLinkedToRinger }, STREAM_MUSIC.takeUnless { otherMediaPlaying })
 
     fun muteWhileListening(recognitionSounds: Boolean?): Boolean = recognitionSounds != true
 

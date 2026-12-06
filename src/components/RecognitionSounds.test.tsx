@@ -38,14 +38,17 @@ import { TasbeehScreen } from "./TasbeehScreen";
 import { LanguageProvider } from "../theme/LanguageContext";
 import { ThemeProvider } from "../theme/ThemeContext";
 import { PaletteProvider } from "../theme/PaletteContext";
-import { dhikrItems, tasbeehLabels } from "../data/tasbeeh";
+import { LookProvider } from "../theme/LookContext";
+import { TasbeehSettingsView } from "./TasbeehSettingsView";
+import { tasbeehSurfaceLabels } from "../data/tasbeehSurfaceLabels";
+import { dhikrItems } from "../data/tasbeeh";
 import { loadTasbeehCounters } from "../lib/tasbeehCounters";
 import { loadRecognitionSoundsEnabled } from "../lib/voiceTasbeehSounds";
 import { LANGUAGE_STORAGE_KEY } from "../lib/appearancePreferences";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const t = tasbeehLabels.ar;
+
 
 function emit(event: string, data: Record<string, unknown>) {
   for (const fn of [...(native.listeners.get(event) ?? [])]) fn(data);
@@ -62,7 +65,12 @@ async function mount() {
       <LanguageProvider>
         <ThemeProvider>
           <PaletteProvider>
-            <TasbeehScreen onNavigateHome={() => {}} onNavigateToWritten={() => {}} onNavigateToSettings={() => {}} onNavigateToAudio={() => {}} />
+            <LookProvider>
+              {/* The switch lives on Settings → السبحة; the counter listens. Both mounted, so a change made
+                  in Settings is seen by a session already listening — the store is the one link between them. */}
+              <TasbeehSettingsView onBack={() => {}} />
+              <TasbeehScreen onClose={() => {}} onOpenSettings={() => {}} />
+            </LookProvider>
           </PaletteProvider>
         </ThemeProvider>
       </LanguageProvider>,
@@ -70,7 +78,7 @@ async function mount() {
   });
   return {
     container,
-    switchEl: () => container.querySelector<HTMLButtonElement>("[data-recognition-sounds]")!,
+    switchEl: () => container.querySelector<HTMLButtonElement>('[data-switch="recognition-sounds"]')!,
     unmount: async () => {
       await act(async () => root.unmount());
       container.remove();
@@ -103,7 +111,7 @@ describe("Recognition Sounds (Voice Tasbeeh feedback tones only)", () => {
   it("is labelled, off by default as before, and its choice survives a restart", async () => {
     const screen = await mount();
     const sw = screen.switchEl();
-    expect(sw.textContent).toContain("أصوات التعرف على الذكر");
+    expect(sw.getAttribute("aria-label")).toBe("أصوات التعرف على الذكر");
     expect(sw.getAttribute("role")).toBe("switch");
     expect(sw.getAttribute("aria-checked")).toBe("false");
     await click(sw);
@@ -123,7 +131,7 @@ describe("Recognition Sounds (Voice Tasbeeh feedback tones only)", () => {
     await ar.unmount();
     localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
     const en = await mount();
-    expect(en.switchEl().textContent).toContain("Recognition Sounds");
+    expect(en.switchEl().getAttribute("aria-label")).toBe("Recognition Sounds");
     expect(en.switchEl().getAttribute("aria-checked")).toBe("true");
     await click(en.switchEl());
     await en.unmount();
@@ -136,7 +144,7 @@ describe("Recognition Sounds (Voice Tasbeeh feedback tones only)", () => {
   it("tells each native listening pass the current choice, and counting works the same in both states", async () => {
     const screen = await mount();
     const target = dhikrItems[0];
-    const voiceButton = [...screen.container.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === t.voiceTasbeehAria)!;
+    const voiceButton = [...screen.container.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === tasbeehSurfaceLabels.ar.voiceOffAria)!;
     await click(voiceButton);
     await flush();
     expect(native.sessions.length).toBe(1);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { VoiceTasbeehMatcher, type MatcherDebugEvent } from "./voiceTasbeehMatch";
 import { isNativeVoiceRecognitionAvailable } from "./voiceRecognitionNative";
 import { NativeAndroidSpeechRecognition } from "./nativeSpeechRecognitionAdapter";
+import type { NativeRecognitionExtras, NativeSegmentInfo } from "./nativeSpeechRecognitionAdapter";
 
 // DEV-ONLY diagnostic logging for forensic live-device traces. Vite
 // statically replaces `import.meta.env.DEV` with a literal true/false and
@@ -123,19 +124,24 @@ export const RECOGNIZER_STALL_THRESHOLD_MS = INACTIVITY_TIMEOUT_MS / 4;
 const WATCHDOG_CHECK_INTERVAL_MS = 1_000;
 const JUST_MATCHED_PULSE_MS = 400;
 
-// After this many consecutive restarts caused by a GENERIC (non-benign,
-// non-permission/mic) recognition error — e.g. a persistent "network"
-// failure with no connectivity — the session stops outright instead of
-// continuing to restart. Without this, such a failure would otherwise
-// keep restarting on every onend, bounded only by the 60s inactivity
-// watchdog (INACTIVITY_TIMEOUT_MS), which could still mean many rapid
-// restarts within that window for a condition that isn't going to
-// resolve itself. 3 is deliberately small: "no-speech" (silence between
-// repetitions, the overwhelmingly common restart cause during normal use)
-// never counts toward this at all (see the onerror branch below), so
-// legitimate use is never at risk of tripping it — only a genuinely
-// persistent, non-benign failure is.
-const MAX_CONSECUTIVE_GENERIC_ERRORS = 3;
+// After this many consecutive TRANSIENT recognition errors (anything but
+// silence, a permission denial or a missing microphone — e.g. "busy",
+// "network", or a pass that failed before it was ever listening) with no
+// result in between, the session stops outright instead of retrying.
+// "no-speech" after listening began (silence between repetitions, the
+// commonest restart cause in normal use) never counts toward this.
+//
+// 2026-12-04: retries now wait RESTART_BACKOFF_MS before starting again and
+// stay invisible: the status keeps saying "listening" and no warning shows
+// unless this limit is reached. Before, every transient error flashed
+// "Couldn't start Voice Tasbeeh" and greyed out the toggle for a moment,
+// and three errors within about 1.5 s (e.g. the recognition service still
+// busy after another app used it) ended Voice Tasbeeh altogether. Retries
+// end after about 7.5 s of failures (0.5 + 1 + 2 + 4 s), and the 60 s
+// inactivity watchdog bounds everything regardless — so a failure that
+// isn't going to resolve itself still stops quickly and cheaply.
+export const MAX_CONSECUTIVE_GENERIC_ERRORS = 5;
+export const RESTART_BACKOFF_MS: readonly number[] = [500, 1_000, 2_000, 4_000];
 
 // On native Android, prefer NativeAndroidSpeechRecognition over the
 // browser's own webkitSpeechRecognition: the embedded WebView accepts a
@@ -232,6 +238,10 @@ export function useVoiceTasbeeh({ enabled, targetPhrase, onMatch, onIdleTimeout 
   // `enabled` activation — see both reset sites below — so a single
   // transient glitch during otherwise-healthy use never trips this.
   const consecutiveGenericErrorCountRef = useRef(0);
+  // A restart waiting out its RESTART_BACKOFF_MS pause after a transient
+  // error. While set, recognitionRef is null (nothing is listening). Any
+  // startInstance call cancels it, so there is never more than one instance.
+  const restartTimerRef = useRef<number | null>(null);
   const justMatchedTimerRef = useRef<number | null>(null);
   // Populated by the recognition-lifecycle effect below (only while
   // `enabled`) with a closure that safely swaps in a brand-new native
@@ -345,6 +355,36 @@ export function useVoiceTasbeeh({ enabled, targetPhrase, onMatch, onIdleTimeout 
     matcherRef.current!.resetAll();
     lastGenuineActivityAtRef.current = Date.now();
     consecutiveGenericErrorCountRef.current = 0;
+
+    // Ends the native side completely when listening stops after the last
+    // session already ended by itself (see NativeRecognitionExtras in
+    // nativeSpeechRecognitionAdapter.ts): restores the streams muted for the
+    // recognizer's tones. Absent on the browser recognizer.
+    const releaseNative = () => (RecognitionCtor as unknown as { release?: () => void }).release?.();
+    // Set when an error stops this activation for good (denied, no mic, or
+    // too many transient errors) — its onend then releases the native side.
+    let stoppedOnError = false;
+
+    const clearRestartTimer = () => {
+      if (restartTimerRef.current !== null) {
+        window.clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+      }
+    };
+
+    // A full stop (disable, unmount, 60 s inactivity): aborts the live
+    // instance, or — between sessions, during a retry pause or after an
+    // error stop — releases the native side directly.
+    const stopEverything = () => {
+      clearRestartTimer();
+      intentionalStopRef.current = true;
+      isListeningRef.current = false;
+      if (recognitionRef.current) recognitionRef.current.abort();
+      else releaseNative();
+      recognitionRef.current = null;
+      refreshRecognitionRef.current = null;
+    };
+
     setStatus("requesting");
     if (isDevBuild) emitVoiceDebug("status", { status: "requesting", targetPhrase: targetPhraseRef.current });
 
@@ -360,10 +400,27 @@ export function useVoiceTasbeeh({ enabled, targetPhrase, onMatch, onIdleTimeout 
     // it is driven entirely by onend, so there is exactly one restart
     // path and no possibility of overlapping sessions.
     function startInstance(debugReason?: string) {
+      clearRestartTimer();
       const recognition = new RecognitionCtor!();
       recognition.lang = VOICE_TASBEEH_LOCALE;
       recognition.continuous = true;
       recognition.interimResults = true;
+
+      // Recognizer-health signals besides results and errors: the start and
+      // end of speech, and the native continuous session's keep-alive while
+      // the microphone delivers audio (sent during silence, when nothing else
+      // is) — so the stall check never takes ordinary silence for a stall.
+      const markRecognizerAlive = () => {
+        if (recognitionRef.current === recognition) lastResultEventAtRef.current = Date.now();
+      };
+      recognition.onspeechstart = markRecognizerAlive;
+      recognition.onspeechend = markRecognizerAlive;
+      (recognition as unknown as NativeRecognitionExtras).onalive = markRecognizerAlive;
+
+      // Whether THIS instance's session is ending because of a transient
+      // error — its onend then restarts after a RESTART_BACKOFF_MS pause
+      // instead of at once.
+      let endedByTransientError = false;
 
       const instanceId = isDevBuild ? ++instanceIdRef.current : 0;
       if (isDevBuild) {
@@ -428,6 +485,11 @@ export function useVoiceTasbeeh({ enabled, targetPhrase, onMatch, onIdleTimeout 
           });
         }
 
+        // A continuous native session moved on to its next phrase (nativeSpeechRecognitionAdapter.ts
+        // NativeSegmentInfo): new audio, so the resend memory starts afresh, exactly as at a new
+        // native session (onstart above). Target progress is kept. Never set on the browser path.
+        if ((event as unknown as NativeSegmentInfo).segmentStarted === true) matcherRef.current!.resetSession();
+
         let totalCompletions = 0;
         let anyGenuineActivity = false;
         for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -488,11 +550,13 @@ export function useVoiceTasbeeh({ enabled, targetPhrase, onMatch, onIdleTimeout 
         if (event.error === "not-allowed" || event.error === "service-not-allowed") {
           intentionalStopRef.current = true;
           isListeningRef.current = false;
+          stoppedOnError = true;
           setStatus("denied");
           if (isDevBuild) emitVoiceDebug("status", { status: "denied", instanceId });
         } else if (event.error === "audio-capture") {
           intentionalStopRef.current = true;
           isListeningRef.current = false;
+          stoppedOnError = true;
           setStatus("no-mic");
           if (isDevBuild) emitVoiceDebug("status", { status: "no-mic", instanceId });
         } else if (event.error === "no-speech" && reachedOnStart) {
@@ -530,14 +594,26 @@ export function useVoiceTasbeeh({ enabled, targetPhrase, onMatch, onIdleTimeout 
             // is listening anymore.
             intentionalStopRef.current = true;
             isListeningRef.current = false;
-          }
-          setStatus("error");
-          if (isDevBuild) {
-            emitVoiceDebug("status", {
-              status: "error",
-              instanceId,
-              consecutiveGenericErrorCount: consecutiveGenericErrorCountRef.current,
-            });
+            stoppedOnError = true;
+            setStatus("error");
+            if (isDevBuild) {
+              emitVoiceDebug("status", {
+                status: "error",
+                instanceId,
+                consecutiveGenericErrorCount: consecutiveGenericErrorCountRef.current,
+              });
+            }
+          } else {
+            // Recoverable: onend restarts after a pause. Nothing is shown —
+            // the status stays as it was, so the user is never interrupted
+            // by a warning for a failure that is about to fix itself.
+            endedByTransientError = true;
+            if (isDevBuild) {
+              emitVoiceDebug("transient-error", {
+                instanceId,
+                consecutiveGenericErrorCount: consecutiveGenericErrorCountRef.current,
+              });
+            }
           }
         }
       };
@@ -563,6 +639,24 @@ export function useVoiceTasbeeh({ enabled, targetPhrase, onMatch, onIdleTimeout 
         if (intentionalStopRef.current) {
           if (isDevBuild) emitVoiceDebug("onend", { instanceId, intentionalStop: true, willRestart: false });
           recognitionRef.current = null;
+          // An error stopped this activation: nothing else will abort the
+          // native side, so release it here (restores muted streams).
+          if (stoppedOnError) releaseNative();
+          return;
+        }
+        if (endedByTransientError) {
+          // Transient error: wait before trying again, longer each time in a
+          // row (RESTART_BACKOFF_MS), so a busy recognition service gets time
+          // to free up instead of being asked again at once.
+          const attempt = Math.max(1, consecutiveGenericErrorCountRef.current);
+          const delay = RESTART_BACKOFF_MS[Math.min(attempt, RESTART_BACKOFF_MS.length) - 1];
+          if (isDevBuild) emitVoiceDebug("onend", { instanceId, intentionalStop: false, willRestart: true, backoffMs: delay });
+          recognitionRef.current = null;
+          isListeningRef.current = false;
+          restartTimerRef.current = window.setTimeout(() => {
+            restartTimerRef.current = null;
+            startInstance("restart-after-error-backoff");
+          }, delay);
           return;
         }
         // Not our doing — either the browser dropped the session on its
@@ -669,11 +763,7 @@ export function useVoiceTasbeeh({ enabled, targetPhrase, onMatch, onIdleTimeout 
           emitVoiceDebug("status", { status: "idle", reason: "60s-idle-timeout" });
         }
         window.clearInterval(watchdog);
-        intentionalStopRef.current = true;
-        isListeningRef.current = false;
-        recognitionRef.current?.abort();
-        recognitionRef.current = null;
-        refreshRecognitionRef.current = null;
+        stopEverything();
         matcherRef.current!.resetAll();
         setStatus("idle");
         onIdleTimeoutRef.current();
@@ -713,11 +803,7 @@ export function useVoiceTasbeeh({ enabled, targetPhrase, onMatch, onIdleTimeout 
     return () => {
       if (isDevBuild) emitVoiceDebug("abort", { reason: "effect-cleanup" });
       window.clearInterval(watchdog);
-      intentionalStopRef.current = true;
-      isListeningRef.current = false;
-      recognitionRef.current?.abort();
-      recognitionRef.current = null;
-      refreshRecognitionRef.current = null;
+      stopEverything();
     };
   }, [enabled]);
 

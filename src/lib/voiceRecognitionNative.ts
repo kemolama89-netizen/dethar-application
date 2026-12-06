@@ -16,6 +16,8 @@ export interface VoiceRecognitionResultEvent {
   sessionId: string;
   text: string;
   isFinal: boolean;
+  /** Continuous sessions only (Voice Tasbeeh, Android 13+ on-device): which phrase of the session this is — 0, 1, 2… Absent from the default recognizer. */
+  segment?: number;
 }
 
 export interface VoiceRecognitionErrorEvent {
@@ -31,8 +33,13 @@ export interface VoiceRecognitionErrorEvent {
 
 export interface VoiceRecognitionNativePlugin {
   isAvailable(): Promise<{ available: boolean }>;
-  /** `recognitionSounds` false (or absent) mutes the recognizer's own tones while listening (lib/voiceTasbeehSounds.ts). */
-  startSession(options: { sessionId: string; language: string; recognitionSounds?: boolean }): Promise<void>;
+  /**
+   * `recognitionSounds` false (or absent) mutes the recognizer's own tones while listening (lib/voiceTasbeehSounds.ts).
+   * `continuous` (Voice Tasbeeh only): one session hears phrase after phrase when the device has an
+   * on-device recognizer with the language installed (Android 13+); otherwise the default one-phrase
+   * pass, as without it (VoiceRecognitionPlugin.kt, ContinuousRecognition.kt).
+   */
+  startSession(options: { sessionId: string; language: string; recognitionSounds?: boolean; continuous?: boolean }): Promise<void>;
   stopSession(): Promise<void>;
   abortSession(): Promise<void>;
   addListener(
@@ -48,6 +55,8 @@ export interface VoiceRecognitionNativePlugin {
     listenerFunc: (data: VoiceRecognitionSessionEvent) => void,
   ): Promise<PluginListenerHandle>;
   addListener(eventName: "result", listenerFunc: (data: VoiceRecognitionResultEvent) => void): Promise<PluginListenerHandle>;
+  /** Continuous sessions only: the microphone is still delivering audio (at most every 5 s) — ContinuousRecognition.kt ALIVE_INTERVAL_MS. */
+  addListener(eventName: "alive", listenerFunc: (data: VoiceRecognitionSessionEvent) => void): Promise<PluginListenerHandle>;
   addListener(eventName: "error", listenerFunc: (data: VoiceRecognitionErrorEvent) => void): Promise<PluginListenerHandle>;
   addListener(
     eventName: "sessionEnd",

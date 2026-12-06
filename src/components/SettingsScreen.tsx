@@ -1,9 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { scrollIntoScreen } from "../lib/screenScroll";
-import { CalendarDays, Circle, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, LifeBuoy, Map, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, LifeBuoy, Map, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { isFloatingTasbeehAvailable } from "../lib/floatingTasbeehSync";
-import { FloatingTasbeeh } from "../lib/floatingTasbeehBridge";
 import { DeviceFrame } from "./DeviceFrame";
 import { AppShell } from "./AppShell";
 import { TopBar } from "./TopBar";
@@ -22,14 +20,14 @@ import { AboutView } from "./AboutView";
 import { FavoritesView } from "./FavoritesView";
 import { DailySummarySettingsView } from "./DailySummarySettingsView";
 import { QuranJourneySettingsView } from "./QuranJourneySettingsView";
+import { HifzNotifySettingsView } from "./HifzNotifySettingsView";
 import { appTourLabels } from "../data/onboardingLabels";
 import { requestTourReplay } from "../lib/onboarding";
 import { requestIntroReplay } from "../lib/introFilm";
 import { WeeklyScheduleView } from "./WeeklyScheduleView";
 import { FeatureGuideView } from "./FeatureGuideView";
 import { AppTourView } from "./AppTourView";
-import { FirstVisitHint } from "./FirstVisitHint";
-import { featureGuideLabels } from "../data/featureGuideLabels";
+import { TasbeehSettingsView } from "./TasbeehSettingsView";
 import type { GuideSectionId } from "../data/featureGuideLabels";
 import { useLanguage } from "../theme/LanguageContext";
 import { settingsLabels } from "../data/settings";
@@ -70,7 +68,7 @@ export type SettingsView =
   | "menu"
   | "statistics"
   | "appearance"
-  | "floating-tasbeeh"
+  | "tasbeeh"
   | "audio-settings"
   | "location"
   | "audio-adhkar"
@@ -81,6 +79,7 @@ export type SettingsView =
   | "favorites"
   | "daily-summary"
   | "journey-notify"
+  | "hifz-notify"
   | "weekly-schedule"
   | "guide"
   | "app-tour"
@@ -497,7 +496,7 @@ function StatisticsView({ onBack }: { onBack: () => void }) {
                 fontSize: "clamp(9.5px, 2.6vw, 11px)",
                 borderColor: active ? "var(--color-gold)" : "var(--color-gold-soft)",
                 background: active ? "var(--color-primary)" : "var(--color-surface)",
-                color: active ? "var(--color-gold)" : "var(--color-text-primary)",
+                color: active ? "var(--color-gold-on-primary)" : "var(--color-text-primary)",
               }}
             >
               {periodLabel[p]}
@@ -671,140 +670,6 @@ function StatisticsView({ onBack }: { onBack: () => void }) {
   );
 }
 
-// Floating Tasbeeh's Settings entry. On the native Android build (see
-// isFloatingTasbeehAvailable) this is a REAL enable/disable toggle wired to
-// FloatingTasbeehPlugin — Phase 2's native bridge. On every other platform
-// (iOS, plain web/browser, this app's own dev server) there is no bridge
-// to wire to at all, so it falls back to Phase 1's truthful "coming soon"
-// status card rather than presenting a toggle that would silently do
-// nothing. Same header/back-button pattern as StatisticsView above.
-function FloatingTasbeehView({ onBack }: { onBack: () => void }) {
-  const { language, dir } = useLanguage();
-  const t = settingsLabels[language];
-  const BackIcon = dir === "rtl" ? ChevronRight : ChevronLeft;
-
-  // Computed once — the platform doesn't change during the component's
-  // lifetime.
-  const [available] = useState(() => isFloatingTasbeehAvailable());
-  const [loading, setLoading] = useState(available);
-  const [enabled, setEnabled] = useState(false);
-  const [permissionGranted, setPermissionGranted] = useState(false);
-
-  useEffect(() => {
-    if (!available) return;
-    let cancelled = false;
-    Promise.all([FloatingTasbeeh.isEnabled(), FloatingTasbeeh.isOverlayPermissionGranted()]).then(
-      ([enabledResult, permissionResult]) => {
-        if (cancelled) return;
-        setEnabled(enabledResult.enabled);
-        setPermissionGranted(permissionResult.granted);
-        setLoading(false);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [available]);
-
-  async function handleToggle() {
-    if (!available || loading) return;
-    if (enabled) {
-      await FloatingTasbeeh.setEnabled({ enabled: false });
-      setEnabled(false);
-      return;
-    }
-    let granted = permissionGranted;
-    if (!granted) {
-      granted = (await FloatingTasbeeh.requestOverlayPermission()).granted;
-      setPermissionGranted(granted);
-    }
-    // The user declined the system permission dialog — stay off rather
-    // than calling setEnabled(true) into a state where the overlay can't
-    // actually be drawn.
-    if (!granted) return;
-    await FloatingTasbeeh.setEnabled({ enabled: true });
-    setEnabled(true);
-  }
-
-  return (
-    <div className="flex flex-1 flex-col">
-      <div className="dithar-sticky-header mt-1 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t.back}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-          style={{ boxShadow: "inset 0 0 0 1.5px var(--color-gold)", background: "var(--color-surface)", color: "var(--color-text-primary)" }}
-        >
-          <BackIcon size={18} strokeWidth={1.8} />
-        </button>
-        <h1 className="min-w-0 flex-1 truncate text-center text-[17px] font-bold" style={{ color: "var(--color-text-primary)" }}>
-          {t.floatingTasbeehPageTitle}
-        </h1>
-        <div className="h-9 w-9 shrink-0" aria-hidden="true" />
-      </div>
-
-      {available && <FirstVisitHint id="settings-floating" text={featureGuideLabels[language].hints.floating} />}
-      {!available ? (
-        <div
-          className="mt-4 flex flex-col items-center gap-3 rounded-2xl border px-5 py-8 text-center"
-          style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-        >
-          <span
-            className="flex h-14 w-14 items-center justify-center rounded-full"
-            style={{ background: "var(--color-gold-soft)", color: "var(--color-primary)" }}
-          >
-            <Circle size={24} strokeWidth={1.8} />
-          </span>
-          <p className="text-[13px] font-bold" style={{ color: "var(--color-gold)" }}>
-            {t.floatingTasbeehComingSoonTitle}
-          </p>
-          <p className="max-w-[260px] text-[12.5px] leading-[1.7]" style={{ color: "var(--color-text-muted)" }}>
-            {t.floatingTasbeehComingSoonBody}
-          </p>
-        </div>
-      ) : (
-        <div
-          className="mt-4 flex flex-col gap-3 rounded-2xl border p-4"
-          style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[14px] font-semibold" style={{ color: "var(--color-text-primary)" }}>
-                {t.floatingTasbeehRow}
-              </p>
-              <p className="mt-0.5 text-[11.5px]" style={{ color: "var(--color-text-muted)" }}>
-                {enabled ? t.floatingTasbeehEnabledStatus : t.floatingTasbeehDisabledStatus}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleToggle}
-              disabled={loading}
-              aria-pressed={enabled}
-              aria-label={enabled ? t.floatingTasbeehDisableLabel : t.floatingTasbeehEnableLabel}
-              className="shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium"
-              style={{
-                borderColor: enabled ? "var(--color-gold)" : "var(--color-gold-soft)",
-                background: enabled ? "var(--color-primary)" : "var(--color-surface)",
-                color: enabled ? "var(--color-gold)" : "var(--color-text-primary)",
-                opacity: loading ? 0.6 : 1,
-              }}
-            >
-              {enabled ? t.floatingTasbeehDisableLabel : t.floatingTasbeehEnableLabel}
-            </button>
-          </div>
-
-          {!permissionGranted && !enabled && (
-            <p className="text-[11.5px] leading-[1.6]" style={{ color: "var(--color-text-muted)" }}>
-              {t.floatingTasbeehPermissionNeeded}
-            </p>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // Settings is otherwise empty today — Statistics is its first (and only)
 // section, reached as a sub-view rather than a new main navigation item,
@@ -844,8 +709,8 @@ export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigate
           <StatisticsView onBack={back} />
         ) : view === "appearance" ? (
           <AppearanceSettings onBack={back} />
-        ) : view === "floating-tasbeeh" ? (
-          <FloatingTasbeehView onBack={back} />
+        ) : view === "tasbeeh" ? (
+          <TasbeehSettingsView onBack={back} />
         ) : view === "audio-settings" ? (
           <AudioSettingsView onBack={back} />
         ) : view === "location" ? (
@@ -866,6 +731,8 @@ export function SettingsScreen({ onNavigateHome, onNavigateToTasbeeh, onNavigate
           <DailySummarySettingsView onBack={back} />
         ) : view === "journey-notify" ? (
           <QuranJourneySettingsView onBack={back} />
+        ) : view === "hifz-notify" ? (
+          <HifzNotifySettingsView onBack={back} />
         ) : view === "weekly-schedule" ? (
           <WeeklyScheduleView onBack={back} />
         ) : view === "contact" ? (

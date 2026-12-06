@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight, ImagePlus } from "lucide-react";
 import { useLanguage } from "../theme/LanguageContext";
-import { reminderLabels, timedContentLabels } from "../data/reminderLabels";
+import { encouragementLabels, reminderLabels, timedContentLabels } from "../data/reminderLabels";
 import { ASR_LEAD_CHOICES, loadTimedContentSettings, saveTimedContentSettings, TIMED_KINDS } from "../lib/timedContent";
 import type { TimedContentSettings, TimedKind } from "../lib/timedContent";
 import { knownPrayerLocation } from "../lib/prayerSchedule";
+import { ENCOURAGEMENT_DISPLAYS, ENCOURAGEMENT_INTERVALS, loadEncouragementSettings, saveEncouragementSettings } from "../lib/encouragementReminders";
+import type { EncouragementSettings } from "../lib/encouragementReminders";
+import { useTodayActivity } from "../lib/useTodayActivity";
 import {
   REMINDER_INTERVALS,
   clearCustomBackground,
@@ -23,6 +26,7 @@ import { RemindersNative, isRemindersNativeAvailable } from "../lib/remindersNat
 import { AudioAdhkarNative, isAudioAdhkarNativeAvailable } from "../lib/audioAdhkarNative";
 import { SpiritualReminderView } from "./SpiritualReminderView";
 import { BackgroundCropper } from "./BackgroundCropper";
+import { BackgroundLaunchHint } from "./BackgroundLaunchHint";
 
 // Settings → التذكيرات: reminders (on/off, notifications on/off, content
 // kinds, interval, permitted period), the full-screen experience and a
@@ -33,7 +37,8 @@ import { BackgroundCropper } from "./BackgroundCropper";
 // which re-syncs native at once.
 
 const CARD = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" };
-const INPUT_CLASS = "rounded-lg border px-2 py-1 text-[13px]";
+// At least 44 px tall: a comfortable tap target for the selects and time pickers.
+const INPUT_CLASS = "min-h-[44px] rounded-lg border px-2 py-1 text-[13px]";
 const INPUT_STYLE = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)", color: "var(--color-text-primary)" };
 const muted = { color: "var(--color-text-muted)" };
 const primaryText = { color: "var(--color-text-primary)" };
@@ -46,11 +51,11 @@ function Switch({ checked, onChange, label, on, off }: { checked: boolean; onCha
       aria-checked={checked}
       aria-label={label}
       onClick={onChange}
-      className="shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium"
+      className="relative shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium after:absolute after:inset-x-0 after:-inset-y-2"
       style={{
         borderColor: checked ? "var(--color-gold)" : "var(--color-gold-soft)",
         background: checked ? "var(--color-primary)" : "var(--color-surface)",
-        color: checked ? "var(--color-gold)" : "var(--color-text-primary)",
+        color: checked ? "var(--color-gold-on-primary)" : "var(--color-text-primary)",
       }}
     >
       {checked ? off : on}
@@ -104,7 +109,7 @@ function TimedContentCard({ t, native }: { t: (typeof reminderLabels)["ar"]; nat
       <ToggleRow title={tl.master} hint={tl.sectionHint} checked={settings.enabled} onChange={() => void toggle()} t={t} />
       <div className="flex flex-col gap-2" style={{ opacity: settings.enabled ? 1 : 0.6 }}>
         {TIMED_KINDS.map((k) => (
-          <label key={k} className="flex cursor-pointer items-center gap-2 text-[13px]" style={primaryText}>
+          <label key={k} className="flex min-h-[44px] cursor-pointer items-center gap-2 text-[13px]" style={primaryText}>
             <input type="checkbox" data-timed-kind={k} checked={settings.kinds[k]} onChange={() => update({ ...settings, kinds: { ...settings.kinds, [k]: !settings.kinds[k] } })} style={{ accentColor: "var(--color-primary)" }} />
             {kindLabel[k]}
           </label>
@@ -118,7 +123,7 @@ function TimedContentCard({ t, native }: { t: (typeof reminderLabels)["ar"]; nat
             data-timed-asr-lead=""
             value={settings.asrLeadMinutes}
             onChange={(e) => update({ ...settings, asrLeadMinutes: Number(e.target.value) as TimedContentSettings["asrLeadMinutes"] })}
-            className="rounded-lg border px-2 py-1 text-[13px]"
+            className={INPUT_CLASS}
             style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)", ...primaryText }}
           >
             {ASR_LEAD_CHOICES.map((m) => (
@@ -136,6 +141,124 @@ function TimedContentCard({ t, native }: { t: (typeof reminderLabels)["ar"]; nat
         {!native && (
           <p className="text-[11px]" style={muted}>
             {tl.webOnly}
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * The Encouragement & Dhikr reminders (lib/encouragementReminders.ts): one switch, every 2 or 3 hours,
+ * the permitted hours. Independent of the interval reminders above; asks for the notification
+ * permission on an explicit enable tap only. While on, a past-tense line says when today's Morning or
+ * Evening Adhkar reminders stopped because they were completed — never a promised future time.
+ */
+function EncouragementCard({ t, native }: { t: (typeof reminderLabels)["ar"]; native: boolean }) {
+  const { language } = useLanguage();
+  const el = encouragementLabels[language];
+  const [settings, setSettings] = useState<EncouragementSettings>(() => loadEncouragementSettings());
+  const { activity } = useTodayActivity();
+  // HONOR/Huawei: their "App launch" manager can hold these reminders once DITHAR is closed (EncouragementTrace.kt).
+  const [launchManaged, setLaunchManaged] = useState(false);
+  useEffect(() => {
+    if (!native || !isAudioAdhkarNativeAvailable()) return;
+    let cancelled = false;
+    AudioAdhkarNative.getDiagnostics()
+      .then((d) => !cancelled && setLaunchManaged(d.backgroundLaunchManaged === true))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [native]);
+  const update = (next: EncouragementSettings) => {
+    setSettings(next);
+    saveEncouragementSettings(next);
+  };
+  async function toggle() {
+    if (!settings.enabled && isAudioAdhkarNativeAvailable()) await AudioAdhkarNative.requestPermissions({ permissions: ["notifications"] }).catch(() => {});
+    update({ ...settings, enabled: !settings.enabled });
+  }
+  const done = { morning: activity.wirds.includes("morning"), evening: activity.wirds.includes("evening") };
+  const stopped = done.morning && done.evening ? el.stopped.both : done.morning ? el.stopped.morning : done.evening ? el.stopped.evening : null;
+  return (
+    <Card data-encouragement="">
+      <ToggleRow title={el.master} hint={el.sectionHint} checked={settings.enabled} onChange={() => void toggle()} t={t} />
+      <p className="-mt-1 text-[11.5px] leading-[1.6]" style={muted}>
+        {el.completionHint}
+      </p>
+      {settings.enabled && !knownPrayerLocation() && (
+        // On but unable to work: said plainly, as readable as the status line (never a faint footnote).
+        <p className="text-[12px] font-medium leading-[1.6]" style={primaryText} data-encouragement-needs-location="">
+          {el.needsLocation}
+        </p>
+      )}
+      {settings.enabled && launchManaged && <BackgroundLaunchHint t={el} storageKey="dithar.encouragement.backgroundLaunchHintDismissed" />}
+      {settings.enabled && stopped && (
+        <p className="text-[12px] font-medium leading-[1.6]" style={primaryText} data-encouragement-stopped="">
+          {stopped}
+        </p>
+      )}
+      <div className="flex flex-col gap-2" style={{ opacity: settings.enabled ? 1 : 0.6 }}>
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="encouragement-display" className="text-[13px]" style={primaryText}>
+            {el.display}
+          </label>
+          <select
+            id="encouragement-display"
+            data-encouragement-display=""
+            value={settings.display}
+            onChange={(e) => update({ ...settings, display: e.target.value as EncouragementSettings["display"] })}
+            className={INPUT_CLASS}
+            style={INPUT_STYLE}
+          >
+            {ENCOURAGEMENT_DISPLAYS.map((d) => (
+              <option key={d} value={d}>
+                {el.displays[d]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <p className="-mt-1 text-[11px] leading-[1.6]" style={muted} data-encouragement-display-hint="">
+          {el.displayHints[settings.display]}
+        </p>
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="encouragement-interval" className="text-[13px]" style={primaryText}>
+            {el.interval}
+          </label>
+          <select
+            id="encouragement-interval"
+            data-encouragement-interval=""
+            value={settings.intervalMinutes}
+            onChange={(e) => update({ ...settings, intervalMinutes: Number(e.target.value) as EncouragementSettings["intervalMinutes"] })}
+            className={INPUT_CLASS}
+            style={INPUT_STYLE}
+          >
+            {ENCOURAGEMENT_INTERVALS.map((m) => (
+              <option key={m} value={m}>
+                {el.hours(m / 60)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="encouragement-start" className="text-[13px]" style={primaryText}>
+            {el.from}
+          </label>
+          <input id="encouragement-start" type="time" value={settings.startTime} onChange={(e) => e.target.value && update({ ...settings, startTime: e.target.value })} className={INPUT_CLASS} style={INPUT_STYLE} />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="encouragement-end" className="text-[13px]" style={primaryText}>
+            {el.to}
+          </label>
+          <input id="encouragement-end" type="time" value={settings.endTime} onChange={(e) => e.target.value && update({ ...settings, endTime: e.target.value })} className={INPUT_CLASS} style={INPUT_STYLE} />
+        </div>
+        <p className="text-[11px]" style={muted}>
+          {el.periodHint}
+        </p>
+        {!native && (
+          <p className="text-[11px]" style={muted}>
+            {el.webOnly}
           </p>
         )}
       </div>
@@ -214,6 +337,7 @@ export function RemindersSettingsView({ onBack, onOpenWidget }: { onBack: () => 
       </Card>
 
       <TimedContentCard t={t} native={native} />
+      <EncouragementCard t={t} native={native} />
 
       <div style={{ opacity: settings.enabled ? 1 : 0.6 }}>
         <Card>
@@ -225,7 +349,7 @@ export function RemindersSettingsView({ onBack, onOpenWidget }: { onBack: () => 
             {t.categories}
           </p>
           {REMINDER_CATEGORIES.map((c) => (
-            <label key={c} className="flex cursor-pointer items-center gap-2 text-[13px]" style={primaryText}>
+            <label key={c} className="flex min-h-[44px] cursor-pointer items-center gap-2 text-[13px]" style={primaryText}>
               <input type="checkbox" data-category={c} checked={settings.categories[c]} onChange={() => toggleCategory(c)} style={{ accentColor: "var(--color-primary)" }} />
               {t.categoryNames[c]}
             </label>

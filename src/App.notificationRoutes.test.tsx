@@ -75,9 +75,13 @@ describe.each(["ar", "en"] as const)("cold start (%s): the tapped notification's
     await launch(language, "prayer");
     await waitFor(() => container.querySelector("[data-prayer-panel]") !== null, "the prayer panel");
   });
-  it("Floating Tasbeeh's notification opens Tasbeeh", async () => {
+  it("Floating Tasbeeh's notification opens Tasbeeh — like its tab: here (no floating counter) the in-app counter", async () => {
     await launch(language, "tasbeeh");
-    await waitFor(() => heading() === t.tasbeeh, "Tasbeeh");
+    await waitFor(() => container.querySelector("[data-tasbeeh-counter]") !== null, "the Tasbeeh counter");
+  });
+  it("the floating counter's «الإعدادات» opens Settings → السبحة", async () => {
+    await launch(language, "settings");
+    await waitFor(() => container.querySelector("[data-tasbeeh-settings]") !== null, "Settings → Tasbeeh");
   });
   it("an adhan-interrupted session's resume opens Audio Adhkar (its banner)", async () => {
     await launch(language, "audio");

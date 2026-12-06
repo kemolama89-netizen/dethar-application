@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { BarChart3, Bell, Info, BellRing, CalendarClock, ChevronLeft, ChevronRight, Circle, BookOpen, Compass, Heart, LayoutGrid, ListChecks, Mail, MapPin, Megaphone, Palette, SlidersHorizontal, Volume2 } from "lucide-react";
+import { BarChart3, Bell, Info, BellRing, BookMarked, CalendarClock, ChevronLeft, ChevronRight, BookOpen, Compass, Heart, LayoutGrid, ListChecks, Mail, MapPin, Megaphone, Palette, SlidersHorizontal, Volume2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useLanguage } from "../theme/LanguageContext";
 import { navLabels } from "../data/content";
+import { TasbihBeadsIcon } from "../icons/CustomIcons";
 import { settingsLabels } from "../data/settings";
 import { settingsMenuLabels } from "../data/settingsMenuLabels";
 import { homeDashboardLabels } from "../data/homeDashboardLabels";
@@ -27,6 +28,8 @@ import { loadAudioAdhkarMasterEnabled, loadDailySchedule, loadMiscSchedule } fro
 import { loadReminderSettings } from "../lib/reminderSettings";
 import { loadSummarySettings } from "../lib/dailySummary";
 import { loadJourneyNotifySettings } from "../lib/quranJourneyNotify";
+import { hifzNotifyLabels } from "../data/hifzNotifyLabels";
+import { loadHifzNotifySettings } from "../lib/hifzNotifySettings";
 import { loadHolidayStart } from "../lib/weeklySchedule";
 import { loadLookSettings } from "../theme/looks";
 import type { SettingsView } from "./SettingsScreen";
@@ -37,7 +40,7 @@ import type { SettingsView } from "./SettingsScreen";
 
 interface Row {
   view: SettingsView;
-  icon: LucideIcon;
+  icon: LucideIcon | typeof TasbihBeadsIcon;
   title: string;
   value?: string;
 }
@@ -127,10 +130,11 @@ export function SettingsMenu({ onOpen }: { onOpen: (view: SettingsView) => void 
       id: "adhkar",
       rows: [
         { view: "audio-adhkar", icon: Volume2, title: audioAdhkarSettingsLabels[language].row, value: onOff(audioAdhkarOn) },
-        { view: "floating-tasbeeh", icon: Circle, title: t.floatingTasbeehRow },
+        { view: "tasbeeh", icon: TasbihBeadsIcon, title: navLabels[language].tasbih },
         { view: "reminders", icon: Bell, title: reminderLabels[language].row, value: onOff(loadReminderSettings().enabled) },
         { view: "daily-summary", icon: ListChecks, title: summaryLabels[language].row, value: timeOrOff(loadSummarySettings()) },
         { view: "journey-notify", icon: BookOpen, title: quranJourneyLabels[language].settingsRow, value: timeOrOff(loadJourneyNotifySettings()) },
+        { view: "hifz-notify", icon: BookMarked, title: hifzNotifyLabels[language].settingsRow, value: timeOrOff(loadHifzNotifySettings()) },
         { view: "weekly-schedule", icon: CalendarClock, title: weeklyScheduleLabels[language].row, value: onOff(loadHolidayStart().enabled) },
       ],
     },

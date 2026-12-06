@@ -4,6 +4,7 @@ import android.os.Bundle;
 import com.dithar.app.audioadhkar.AudioAdhkarPlugin;
 import com.dithar.app.audioadhkar.AudioAdhkarTrace;
 import com.dithar.app.floatingtasbeeh.FloatingTasbeehPlugin;
+import com.dithar.app.hifz.HifzNotifyPlugin;
 import com.dithar.app.journey.QuranJourneyPlugin;
 import com.dithar.app.location.LocationPermissionPlugin;
 import com.dithar.app.orientation.OrientationPlugin;
@@ -31,6 +32,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OrientationPlugin.class);
         registerPlugin(ScreenAwakePlugin.class);
         registerPlugin(QuranJourneyPlugin.class);
+        registerPlugin(HifzNotifyPlugin.class);
         super.onCreate(savedInstanceState);
         trace("onCreate");
     }

@@ -150,6 +150,130 @@ class FloatingTasbeehPlugin : Plugin() {
     }
 
     /**
+     * The app's «السبحة» tab (2026-12-04): turn the floating Tasbeeh on if needed and show it
+     * full screen. With the service already running this reuses that one instance (expands the
+     * pill; leaves an open full screen as it is) — Android never runs two copies of a service.
+     * Resolves `{ shown: false }` without the overlay permission, so the app opens its in-app
+     * counter instead and never sends anyone to system settings unasked.
+     */
+    @PluginMethod
+    fun activate(call: PluginCall) {
+        if (!Settings.canDrawOverlays(context)) {
+            call.resolve(JSObject().apply { put("shown", false) })
+            return
+        }
+        store.isEnabled = true
+        FloatingTasbeehService.activate(context)
+        call.resolve(JSObject().apply { put("shown", true) })
+    }
+
+    @PluginMethod
+    fun getBackground(call: PluginCall) = call.resolve(backgroundResult())
+
+    /** Built-in ids and "default" only; a photo is chosen through [pickBackgroundPhoto]. */
+    @PluginMethod
+    fun setBackground(call: PluginCall) {
+        val id = FloatingBackgrounds.normalize(call.getString("id"))
+        if (id == FloatingBackgrounds.PHOTO) {
+            call.reject("use pickBackgroundPhoto")
+            return
+        }
+        store.background = id
+        // Restoring the default (or another built-in) frees the copied photo too.
+        if (id == FloatingBackgrounds.DEFAULT || FloatingBackgrounds.gradient(id) != null) photoFile().delete()
+        FloatingTasbeehService.refreshBackground()
+        call.resolve(backgroundResult())
+    }
+
+    /**
+     * Opens the system photo picker (Android 11+ where available; the standard image chooser
+     * otherwise) — no storage permission. The chosen picture is copied, scaled to at most
+     * [FloatingBackgrounds.PHOTO_MAX_EDGE_PX] on its longer edge, and kept in the app's own
+     * files. Cancelled → resolves with the unchanged choice.
+     */
+    @PluginMethod
+    fun pickBackgroundPhoto(call: PluginCall) {
+        val request = androidx.activity.result.PickVisualMediaRequest.Builder()
+            .setMediaType(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)
+            .build()
+        val intent = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia().createIntent(context, request)
+        startActivityForResult(call, intent, "backgroundPhotoResult")
+    }
+
+    @ActivityCallback
+    private fun backgroundPhotoResult(call: PluginCall?, result: androidx.activity.result.ActivityResult?) {
+        if (call == null) return
+        val uri = result?.data?.data
+        if (uri == null) {
+            call.resolve(backgroundResult().apply { put("cancelled", true) })
+            return
+        }
+        // Decoding and writing a photo stays off the main thread.
+        Thread {
+            val saved = runCatching { copyScaledPhoto(uri) }.getOrDefault(false)
+            if (saved) {
+                store.background = FloatingBackgrounds.PHOTO
+                FloatingTasbeehService.refreshBackground()
+                call.resolve(backgroundResult())
+            } else {
+                call.reject("could not read the picture")
+            }
+        }.start()
+    }
+
+    private fun photoFile() = java.io.File(context.filesDir, FloatingBackgrounds.PHOTO_FILE_NAME)
+
+    private fun copyScaledPhoto(uri: Uri): Boolean {
+        val resolver = context.contentResolver
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+        val options = android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = FloatingBackgrounds.sampleSize(bounds.outWidth, bounds.outHeight)
+        }
+        var bitmap = resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) } ?: return false
+        val longer = maxOf(bitmap.width, bitmap.height)
+        if (longer > FloatingBackgrounds.PHOTO_MAX_EDGE_PX) {
+            val f = FloatingBackgrounds.PHOTO_MAX_EDGE_PX.toFloat() / longer
+            bitmap = android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * f).toInt(), (bitmap.height * f).toInt(), true)
+        }
+        bitmap = rotatedByExif(uri, bitmap)
+        val tmp = java.io.File(context.filesDir, FloatingBackgrounds.PHOTO_FILE_NAME + ".tmp")
+        tmp.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+        return tmp.renameTo(photoFile())
+    }
+
+    /** Phone photos are often stored sideways with an EXIF rotation; draw them upright. */
+    private fun rotatedByExif(uri: Uri, bitmap: android.graphics.Bitmap): android.graphics.Bitmap {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return bitmap
+        val orientation = runCatching {
+            context.contentResolver.openInputStream(uri)?.use {
+                android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+            }
+        }.getOrNull() ?: return bitmap
+        val degrees = when (orientation) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> return bitmap
+        }
+        val m = android.graphics.Matrix().apply { postRotate(degrees) }
+        return android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
+    }
+
+    /** The choice, and for a photo its file path (the web view shows it via Capacitor.convertFileSrc) and a version stamp. */
+    private fun backgroundResult(): JSObject = JSObject().apply {
+        val id = store.background
+        val file = photoFile()
+        val photoOk = id == FloatingBackgrounds.PHOTO && file.exists()
+        put("id", if (id == FloatingBackgrounds.PHOTO && !photoOk) FloatingBackgrounds.DEFAULT else id)
+        if (photoOk) {
+            put("photoPath", file.absolutePath)
+            put("photoVersion", file.lastModified())
+        }
+    }
+
+    /**
      * Pushes an updated live count for [dhikrId] — called after a manual
      * tap or a Reset commits through the Shared Counting Core (see
      * tasbeehCommit.ts, TasbeehScreen.tsx's handleReset) — into the SAME

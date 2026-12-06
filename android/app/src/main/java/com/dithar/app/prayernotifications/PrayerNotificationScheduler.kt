@@ -61,11 +61,46 @@ object PrayerNotificationScheduler {
             AlarmPolicy.Mode.INEXACT
         }
         val key = "${next.at}:$mode"
-        if (store.scheduledKey != key) store.appendEvent("armed ${next.prayer} ${next.at} mode=$mode adhan=$withAdhan")
+        if (store.scheduledKey != key) store.appendEvent("armed ${next.prayer} ${next.at} mode=$mode adhan=$withAdhan ${alarmState(context)}")
         store.scheduledKey = key
         store.scheduledAt = next.at
         return next.at
     }
+
+    /**
+     * Diagnostics only (never changes what is armed): Android's own view of the alarm — exact-alarm
+     * permission (canScheduleExactAlarms), whether our PendingIntent is registered with AlarmManager,
+     * and the system's next alarm clock (an ALARM_CLOCK prayer should be it, or earlier).
+     */
+    fun alarmState(context: Context): String = try {
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        val registered = broadcast(context, PendingIntent.FLAG_NO_CREATE) != null
+        "exact=${canScheduleExact(context)} registered=$registered systemNextAlarmClock=${alarmManager.nextAlarmClock?.triggerTime ?: "none"}"
+    } catch (e: Exception) {
+        "alarmState unavailable (${e.javaClass.simpleName})"
+    }
+
+    /** Diagnostics only: the conditions at the moment the alarm fired that decide whether the adhan can be heard. */
+    fun deviceState(context: Context): String = try {
+        val power = context.getSystemService(android.os.PowerManager::class.java)
+        val audio = context.getSystemService(android.media.AudioManager::class.java)
+        val bucket = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) context.getSystemService(android.app.usage.UsageStatsManager::class.java)?.appStandbyBucket ?: -1 else -1
+        val music = android.media.AudioManager.STREAM_MUSIC
+        "screenOn=${power?.isInteractive} dozing=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) power?.isDeviceIdleMode else null}" +
+            " batteryUnrestricted=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) power?.isIgnoringBatteryOptimizations(context.packageName) else null}" +
+            " standbyBucket=$bucket importance=${com.dithar.app.audioadhkar.AudioAdhkarTrace.importance()}" +
+            // true = battery usage "Restricted": Android blocks background foreground-service starts even with exemptions.
+            " backgroundRestricted=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) context.getSystemService(android.app.ActivityManager::class.java)?.isBackgroundRestricted else null}" +
+            " powerSave=${power?.isPowerSaveMode}" +
+            " mediaVolume=${audio?.getStreamVolume(music)}/${audio?.getStreamMaxVolume(music)} ringer=${audio?.ringerMode}"
+    } catch (e: Exception) {
+        "deviceState unavailable (${e.javaClass.simpleName})"
+    }
+
+    /** Diagnostics only: which Android build refused (the OEM skin's build id is in Build.DISPLAY, e.g. MagicOS). */
+    fun buildInfo(context: Context): String =
+        "device=${Build.MANUFACTURER}/${Build.BRAND} ${Build.MODEL} android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT}" +
+            " build=${Build.DISPLAY} targetSdk=${context.applicationInfo.targetSdkVersion}"
 
     /** See AlarmPolicy: a prayer whose adhan plays is an alarm clock, a notification-only one exact, everything inexact without the permission. */
     private fun setAlarm(context: Context, alarmManager: AlarmManager, at: Long, mode: AlarmPolicy.Mode): AlarmPolicy.Mode {
@@ -82,11 +117,14 @@ object PrayerNotificationScheduler {
 
     private const val SHOW_APP_REQUEST_CODE = 7402
 
-    private fun pendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+    private fun pendingIntent(context: Context): PendingIntent = broadcast(context, PendingIntent.FLAG_UPDATE_CURRENT)!!
+
+    /** The one alarm slot ([REQUEST_CODE]); FLAG_NO_CREATE only looks it up (null = nothing registered). */
+    private fun broadcast(context: Context, flag: Int): PendingIntent? = PendingIntent.getBroadcast(
         context,
         REQUEST_CODE,
         Intent(context, PrayerNotificationReceiver::class.java),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        flag or PendingIntent.FLAG_IMMUTABLE,
     )
 
     const val CHANNEL_ID = "dithar_prayer_times"
@@ -140,6 +178,9 @@ class PrayerNotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val store = PrayerNotificationStore(context)
         val now = System.currentTimeMillis()
+        // Diagnostics: the alarm's arrival itself, before any decision — how late against what was armed, and the device state.
+        val armedFor = store.scheduledAt
+        store.appendEvent("alarm received armedFor=$armedFor late=${if (armedFor > 0) (now - armedFor) / 1000 else "?"}s ${PrayerNotificationScheduler.deviceState(context)}")
         val firing = PrayerNotificationPlan.fire(store.entries, now, store.lastPosted)
         store.lastPosted = firing.lastPosted
         val post = firing.post
@@ -164,10 +205,14 @@ class PrayerNotificationReceiver : BroadcastReceiver() {
     private fun startAdhan(context: Context, store: PrayerNotificationStore, entry: PrayerNotification, config: AdhanConfig): String {
         val section = AdhanPlan.sectionFor(entry.prayer)
         val (lastVoice, _, consumedToken) = store.adhanLast(section)
-        val voice = AdhanPlan.pick(AdhanPlan.onDevice(config) { java.io.File(it).exists() }, lastVoice, consumedToken) { Random.nextInt(it) } ?: return "no voice"
+        val voice = AdhanPlan.pick(AdhanPlan.onDevice(config) { java.io.File(it).exists() }, lastVoice, consumedToken) { Random.nextInt(it) }
+            ?: return "no voice (configured=${config.voices.map { it.id }} fallback=${config.fallback?.id})"
+        store.appendEvent("adhan: starting ${voice.id} file=${if (voice.assetPath.startsWith("/")) "download exists=${java.io.File(voice.assetPath).exists()}" else "apk asset"} segment=${voice.startMillis}-${voice.endMillis}ms")
         // The media controls' title: "أذان الظهر" / "Dhuhr Adhan" (not the notification's "صلاة الظهر — 12:05").
         val en = AudioAdhkarStore(context).language == "en"
         val refused = AudioAdhkarPlaybackService.startAdhan(context, voice, NowPlayingText.adhanTitle(entry.prayer, en), config.fallback)
+        // Diagnostics only: what Android saw when it refused — the alarm and device state, and the exact build.
+        if (refused != null) store.appendEvent("adhan refusal context: ${PrayerNotificationScheduler.alarmState(context)} ${PrayerNotificationScheduler.deviceState(context)} ${PrayerNotificationScheduler.buildInfo(context)}")
         if (refused != null) return "start refused: $refused"
         val usedToken = if (voice.id == config.nextVoiceId) config.nextToken else consumedToken
         store.recordAdhan(section, voice.id, entry.at, usedToken)
@@ -193,7 +238,8 @@ class PrayerNotificationRescheduleReceiver : BroadcastReceiver() {
             ACTION_EXACT_ALARM_PERMISSION_CHANGED,
             -> {
                 PrayerNotificationStore(context).appendEvent("re-arm after ${intent.action?.substringAfterLast('.')}")
-                PrayerNotificationScheduler.reschedule(context)
+                val nextAt = PrayerNotificationScheduler.reschedule(context)
+                PrayerNotificationStore(context).appendEvent("re-armed next=${nextAt ?: "none"} ${PrayerNotificationScheduler.alarmState(context)}")
                 // The persistent next-prayer notification: shown again, its alarm re-armed (it removes itself when off).
                 NextPrayerOngoing.refresh(context)
             }

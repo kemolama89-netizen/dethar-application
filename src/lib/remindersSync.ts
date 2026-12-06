@@ -18,6 +18,7 @@ import { reminderLabels } from "../data/reminderLabels";
 import { holidayDayStarts, subscribeWeeklySchedule } from "./weeklySchedule";
 import { buildSummarySnapshot, loadSummarySettings, nativeEncouragements, subscribeSummarySettings, unavailableSummarySnapshot } from "./dailySummary";
 import { subscribeStatsChanges } from "./stats";
+import { subscribeEncouragementSettings, syncEncouragement } from "./encouragementReminders";
 import { startTimeToMinutes } from "./eveningAudioSettings";
 import { loadLanguagePreference, loadThemePreference } from "./appearancePreferences";
 import { ACTIVE_PALETTE, subscribePaletteChanges } from "../theme/paletteStore";
@@ -151,6 +152,12 @@ export async function syncTimedNotifications(): Promise<void> {
   await trackNativeSync(syncTimedContent(language, (item) => nativeReminderItem(item, language)));
 }
 
+/** The Encouragement & Dhikr reminders (lib/encouragementReminders.ts), with today's Adhkar progress. */
+export async function syncEncouragementReminders(): Promise<void> {
+  if (!isRemindersNativeAvailable()) return;
+  await trackNativeSync(syncEncouragement(loadLanguagePreference()));
+}
+
 /** Once per launch (Android): pushes everything, then keeps it current. */
 export function startRemindersSync(): () => void {
   if (!isRemindersNativeAvailable()) return () => {};
@@ -158,13 +165,23 @@ export function startRemindersSync(): () => void {
   const background = () => void syncCustomBackground().catch(() => {});
   const summary = () => void syncSummary().catch((error) => console.warn("[DITHAR] End-of-day summary: pushing the snapshot to Android failed.", error));
   const timed = () => void syncTimedNotifications().catch(() => {});
+  const encouragement = () => void syncEncouragementReminders().catch((error) => console.warn("[DITHAR] Encouragement reminders: pushing to Android failed.", error));
+  let progressTimer: number | undefined;
+  // A completed (or begun) Adhkar session reaches native within a second: its reminders stop at once.
+  const encouragementSoon = () => {
+    window.clearTimeout(progressTimer);
+    progressTimer = window.setTimeout(encouragement, 500);
+  };
   let statsTimer: number | undefined;
   const summarySoon = () => {
     window.clearTimeout(statsTimer);
     statsTimer = window.setTimeout(summary, 2_000);
   };
   const onHidden = () => {
-    if (document.visibilityState === "hidden") summary();
+    if (document.visibilityState === "hidden") {
+      summary();
+      encouragement();
+    }
   };
   const handles: Promise<PluginListenerHandle>[] = [
     App.addListener("resume", () => {
@@ -172,8 +189,12 @@ export function startRemindersSync(): () => void {
       summary();
       // Prayer times move day by day, and a new day may be due: the next 14 days again.
       timed();
+      encouragement();
     }),
-    App.addListener("pause", summary),
+    App.addListener("pause", () => {
+      summary();
+      encouragement();
+    }),
   ];
   const unsubscribers = [
     subscribeReminderSettings(() => {
@@ -184,10 +205,13 @@ export function startRemindersSync(): () => void {
     subscribeLocationChanges(() => {
       reminders();
       timed();
+      encouragement();
     }),
+    subscribeEncouragementSettings(encouragement),
     subscribeTimedContentSettings(timed),
     subscribeSummarySettings(summary),
     subscribeStatsChanges(summarySoon),
+    subscribeStatsChanges(encouragementSoon),
     // The widget follows the app's palette (and identity, which picks the palette variant).
     subscribePaletteChanges(() => reminders()),
     // A review decision changes what is published: push the new pool.
@@ -199,8 +223,10 @@ export function startRemindersSync(): () => void {
   background();
   summary();
   timed();
+  encouragement();
   return () => {
     window.clearTimeout(statsTimer);
+    window.clearTimeout(progressTimer);
     document.removeEventListener("visibilitychange", onHidden);
     for (const unsubscribe of unsubscribers) unsubscribe();
     for (const handle of handles) void handle.then((h) => h.remove());

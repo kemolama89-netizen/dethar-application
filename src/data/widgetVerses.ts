@@ -14,7 +14,9 @@
 // U+06DC) and the space before them removed: on their own after a space
 // Android draws them on a dotted circle in the widget. Letters and
 // diacritics are unchanged (widgetVerses.test.ts checks this against
-// `sourceTextAr`).
+// `sourceTextAr`). Since 2026-12-04 the app SHOWS `sourceTextAr`, waqf signs
+// included (lib/reminderContent.ts verseItems); the widget binds each sign
+// to its word instead (lib/arabicTypography.ts bindDetachedMarks).
 //
 // The `comments` are DITHAR's own editorial reminders — never Qur'an,
 // never Hadith — and are always shown under their own label.

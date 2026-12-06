@@ -9,7 +9,7 @@ export type GuideTarget =
   | "weekly-schedule"
   | "prayer-notifications"
   | "audio-adhkar"
-  | "floating-tasbeeh"
+  | "tasbeeh"
   | "reminders"
   | "journey-notify"
   | "appearance"
@@ -103,17 +103,17 @@ export const featureGuideLabels: Record<"ar" | "en", GuideLabels> = {
         open: "audio-adhkar",
       },
       floating: {
-        title: "السبحة العائمة",
-        summary: "عدّاد يظهر فوق التطبيقات الأخرى، ويُفعَّل من الإعدادات.",
+        title: "السبحة",
+        summary: "زر «السبحة» يفتح عدّادًا يبقى فوق كل التطبيقات، أو داخل التطبيق حيث لا يتاح ذلك.",
         points: [
-          "الإعدادات ← السبحة العائمة ← «تفعيل». يُطلب إذن «الظهور فوق التطبيقات الأخرى» أول مرة.",
-          "تظهر أولًا زرًّا صغيرًا: المسه لتكبيرها، واسحبه لتغيير مكانه.",
-          "في الوضع المكبّر المس أي مكان للتسبيح، و«الأذكار» لاختيار الذكر.",
-          "«تصغير» يعيدها زرًّا صغيرًا، وتصغر وحدها بعد ثلاث دقائق دون لمس.",
-          "«إغلاق» داخلها، أو «إيقاف» في إشعارها، يوقفها تمامًا. ولإظهارها من جديد اضغط «تفعيل» في صفحتها بالإعدادات.",
-          "عدّها يُضاف إلى السبحة والإحصائيات عند فتح التطبيق.",
+          "المس «السبحة» في الشريط السفلي. في أول مرة يطلب أندرويد إذن «الظهور فوق التطبيقات الأخرى».",
+          "المس أي مكان للتسبيح، و«الأذكار» لاختيار الذكر.",
+          "«تصغير» يجعلها زرًّا صغيرًا تسحبه حيث شئت، وتصغر وحدها بعد ثلاث دقائق دون لمس.",
+          "«إغلاق» داخلها، أو «إيقاف» في إشعارها، يوقفها. والمس «السبحة» لإظهارها من جديد.",
+          "الإعدادات ← السبحة: الخلفية، والتسبيح الصوتي، وهدف كل ذكر وفضله، وإعادة العدّادات.",
+          "عدّها يُضاف إلى الإحصائيات عند فتح التطبيق.",
         ],
-        open: "floating-tasbeeh",
+        open: "tasbeeh",
       },
       quran: {
         title: "المصحف",
@@ -181,7 +181,7 @@ export const featureGuideLabels: Record<"ar" | "en", GuideLabels> = {
       weekly: "في أيام الإجازة لا تبدأ الأذكار المجدولة ولا تنبيهات الصلاة وتذكيرات الودجت قبل الوقت الذي تختاره هنا.",
       prayerNotifications: "هذا المفتاح هو نفسه «تذكير الصلاة» في الشاشة الرئيسية، وإيقافه يوقف الأذان التلقائي أيضًا.",
       audioAdhkar: "المفتاح الأول يشغّل الأذكار المجدولة كلها أو يوقفها. ولكل قسم بعده موعده واختياراته.",
-      floating: "بعد التفعيل تظهر زرًّا صغيرًا فوق التطبيقات: المسه لتكبيرها، وو«تصغير» يعيدها صغيرة، و«إغلاق» يوقفها.",
+      floating: "زر «السبحة» يفتح العدّاد فوق التطبيقات. هنا تختار خلفيته، والتسبيح الصوتي، وهدف كل ذكر.",
     },
   },
   en: {
@@ -244,17 +244,17 @@ export const featureGuideLabels: Record<"ar" | "en", GuideLabels> = {
         open: "audio-adhkar",
       },
       floating: {
-        title: "Floating Tasbeeh",
-        summary: "A counter over other apps, turned on from Settings.",
+        title: "Tasbeeh",
+        summary: "The «Tasbeeh» button opens a counter that stays over every app, or inside the app where that isn't available.",
         points: [
-          "Settings → Floating Tasbeeh → «Enable». The first time, you'll be asked for «Display over other apps».",
-          "It first appears as a small pill: tap it to expand, drag it to move it.",
-          "Expanded, touch anywhere to count, and «Adhkar» to choose the dhikr.",
-          "«Minimize» turns it back into the pill; it also minimizes itself after three minutes untouched.",
-          "«Close» inside it, or «Stop» in its notification, turns it off completely. To bring it back, tap «Enable» on its Settings page.",
-          "Its counts are added to Tasbeeh and Statistics when you open the app.",
+          "Tap «Tasbeeh» in the bottom bar. The first time, Android asks for «Display over other apps».",
+          "Touch anywhere to count, and «Adhkar» to choose the dhikr.",
+          "«Minimize» turns it into a small pill you can drag anywhere; it also minimizes itself after three minutes untouched.",
+          "«Close» inside it, or «Stop» in its notification, turns it off. Tap «Tasbeeh» to bring it back.",
+          "Settings → Tasbeeh: the background, Voice Tasbeeh, each dhikr's target and virtue, and resetting counters.",
+          "Its counts are added to Statistics when you open the app.",
         ],
-        open: "floating-tasbeeh",
+        open: "tasbeeh",
       },
       quran: {
         title: "Mushaf",
@@ -322,7 +322,7 @@ export const featureGuideLabels: Record<"ar" | "en", GuideLabels> = {
       weekly: "On your days off, scheduled adhkar, prayer notifications and widget reminders don't start before the time you set here.",
       prayerNotifications: "This is the same switch as «Prayer Reminder» on Home; turning it off also stops the automatic adhan.",
       audioAdhkar: "The first switch turns all scheduled adhkar on or off. Each section below has its own times and choices.",
-      floating: "Once enabled it appears as a small pill over other apps: tap it to expand; «Minimize» shrinks it again and «Close» turns it off.",
+      floating: "The «Tasbeeh» button opens the counter over other apps. Here you choose its background, Voice Tasbeeh and each dhikr's target.",
     },
   },
 };

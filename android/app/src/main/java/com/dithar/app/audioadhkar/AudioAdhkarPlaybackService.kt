@@ -1657,6 +1657,14 @@ class AudioAdhkarPlaybackService : Service() {
                 .putExtra(EXTRA_SECTION, section.key)
                 .putExtra(EXTRA_OCCURRENCE, occurrence)
                 .putExtra(EXTRA_START_INDEX, startIndex)
+            // Silent, vibrate or Do Not Disturb: an automatic session doesn't sound by itself — the same
+            // "tap to start" notification is offered instead (a tap starts this very session). Never cancelled.
+            val (ringer, filter) = SoundModePolicy.current(context)
+            SoundModePolicy.quietReason(ringer, filter)?.let { reason ->
+                AudioAdhkarStore(context).appendEvent("playback not started automatically (${section.key} #$startIndex): $reason — tap to start offered")
+                postTapToStart(context, intent, section)
+                return
+            }
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
                 AudioAdhkarStore(context).appendEvent("playback service start requested (${section.key} #$startIndex, importance=${AudioAdhkarTrace.importance()})")

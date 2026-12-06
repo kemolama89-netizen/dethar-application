@@ -57,6 +57,8 @@ export const quranLabels = {
     nextSurah: "السورة التالية",
     hizb: (n: string) => `الحزب ${n}`,
     quarter: (part: 0 | 1 | 2 | 3, hizb: string) => [`بداية الحزب ${hizb}`, `ربع الحزب ${hizb}`, `نصف الحزب ${hizb}`, `ثلاثة أرباع الحزب ${hizb}`][part],
+    /** The page head: which of its Hizb's four quarters the page begins in (1–4). */
+    quarterNo: (n: string) => `الربع ${n}`,
     landscapeMode: "عرض أفقي",
     portraitMode: "عرض عمودي",
     settings: "إعدادات القراءة",
@@ -163,6 +165,7 @@ export const quranLabels = {
     nextSurah: "Next surah",
     hizb: (n: string) => `Hizb ${n}`,
     quarter: (part: 0 | 1 | 2 | 3, hizb: string) => [`Hizb ${hizb} begins`, `¼ Hizb ${hizb}`, `½ Hizb ${hizb}`, `¾ Hizb ${hizb}`][part],
+    quarterNo: (n: string) => `Quarter ${n}`,
     landscapeMode: "Landscape",
     portraitMode: "Portrait",
     settings: "Reading settings",

@@ -13,6 +13,13 @@ import { BACKGROUNDS, autoBackgroundId, dayPeriodAt, isBackgroundId, seasonAt } 
 import { coverPlacement } from "./cropPlacement";
 import { DEFAULT_REMINDER_SETTINGS, hasAnyCategory, loadReminderSettings, saveReminderSettings } from "./reminderSettings";
 import { nativeReminderItem } from "./remindersSync";
+import { withoutPauseMarks } from "./quranPauseMarks";
+
+/** [shown] without its pause marks; when that is [stored] up to Unicode NFC, [stored] itself — so the comparison stays exact. */
+function withoutPauseMarksAsStored(shown: string, stored: string | undefined): string {
+  const plain = withoutPauseMarks(shown).normalize("NFC");
+  return stored !== undefined && plain === stored.normalize("NFC") ? stored : withoutPauseMarks(shown);
+}
 
 // These tests exercise the newly added content as it is once a reviewer approves it.
 beforeAll(() => approveAllNewContentForTesting());
@@ -35,7 +42,8 @@ describe("reminder content — only verified content the app already has", () =>
       const [, id] = item.id.split(":");
       const added =
         item.category === "dua" ? [...ENRICHED_DUAS, ...IMPORTED_DUAS].find((d) => d.id === id)?.textAr : item.category === "hadith" ? ENRICHED_HADITHS.find((h) => h.id === id)?.textAr : undefined;
-      if (item.category === "dua") expect(added ?? MISC_DUAS.find((d) => d.id === id)?.text_ar).toBe(item.textAr);
+      // A Qur'anic dua that is a whole verse shows Tanzil's pause marks (lib/quranPauseMarks.ts) — the only difference allowed.
+      if (item.category === "dua") expect(added ?? MISC_DUAS.find((d) => d.id === id)?.text_ar).toBe(item.kind === "quran-dua" ? withoutPauseMarksAsStored(item.textAr, added ?? MISC_DUAS.find((d) => d.id === id)?.text_ar) : item.textAr);
       if (item.category === "hadith") expect(added ?? HADITHS.find((h) => String(h.id) === id)?.textAr).toBe(item.textAr);
       if (item.category === "virtue") expect(dhikrItems.find((d) => String(d.id) === id)?.dhikr_ar).toBe(item.textAr);
       if (item.category === "poetry") expect(POEMS.find((p) => p.id === id)?.verses.join("\n")).toBe(item.textAr);
@@ -63,7 +71,8 @@ describe("reminder content — only verified content the app already has", () =>
       expect(evidence, r.theme).toBeDefined();
       if (r.evidence.kind === "quran") {
         const entry = WAMDAT.find((w) => w.id === (r.evidence as { wamdaId: number }).wamdaId)!;
-        expect(evidence!.ar).toBe(getWamdaVerseText(entry));
+        // The stored verse, with only Tanzil's pause marks added (lib/quranPauseMarks.ts).
+        expect(withoutPauseMarks(evidence!.ar).normalize("NFC")).toBe(getWamdaVerseText(entry).normalize("NFC"));
         expect(evidence!.kind).toBe("quran");
       } else {
         expect(evidence!.kind).toBe("hadith");

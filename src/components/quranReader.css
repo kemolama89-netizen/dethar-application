@@ -278,23 +278,24 @@
   box-shadow: none;
   padding: 0;
 }
+/* The page as large as the screen allows (2026-12-03): the ivory paper only, edge to edge — no border,
+   rounded corners, card shadow or leaf edges around it, which took room from the page. The artwork in it
+   is exactly as before: only scaled, at its own proportions (QuranReaderScreen.tsx fitSheet). */
 .dithar-quran-immersive .dithar-mushaf-sheet {
-  border: 1px solid var(--mushaf-rule);
-  border-radius: 6px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 30%),
     var(--mushaf-paper);
-  box-shadow: 0 1px 2px rgba(60, 40, 10, 0.06), 0 6px 16px rgba(60, 40, 10, 0.07);
   overflow: hidden;
 }
 /* The leaves beneath the open page, as in a bound Mushaf: three sheets of
    the same paper, each a shade deeper and a little shorter, their edges
    showing at the page's own outer side only — the right for a right-hand
    (odd) page, the left for a left-hand (even) page (data-leaves, from
-   QuranReaderScreen.tsx folioSide). Shadows only — drawn outside the page,
-   in the room the reader leaves at its sides (PAGE_EDGES_PX) — so the page,
-   its text and its layout are exactly as before. Fixed colours, like the
-   ivory paper itself, in every theme. */
+   QuranReaderScreen.tsx folioSide). Drawn outside the page, in the room
+   the reader leaves at that side (LEAF_EDGES_PX), so the page, its text and
+   its layout are untouched. Fixed colours, like the ivory paper itself, in
+   every theme. The same leaves as before the page was enlarged, without the
+   card's soft shadow. */
 .dithar-quran-immersive .dithar-mushaf-sheet {
   --mushaf-leaf-1: #f5efe0;
   --mushaf-leaf-2: #ede5d1;
@@ -308,9 +309,7 @@
     6px 0 0 -2px var(--mushaf-leaf-2),
     7px 0 0 -2px var(--mushaf-leaf-line),
     9px 0 0 -3px var(--mushaf-leaf-3),
-    10px 0 0 -3px var(--mushaf-leaf-line),
-    0 1px 2px rgba(60, 40, 10, 0.06),
-    0 6px 16px rgba(60, 40, 10, 0.07);
+    10px 0 0 -3px var(--mushaf-leaf-line);
 }
 .dithar-quran-immersive .dithar-mushaf-sheet[data-leaves="left"] {
   box-shadow:
@@ -319,11 +318,21 @@
     -6px 0 0 -2px var(--mushaf-leaf-2),
     -7px 0 0 -2px var(--mushaf-leaf-line),
     -9px 0 0 -3px var(--mushaf-leaf-3),
-    -10px 0 0 -3px var(--mushaf-leaf-line),
-    0 1px 2px rgba(60, 40, 10, 0.06),
-    0 6px 16px rgba(60, 40, 10, 0.07);
+    -10px 0 0 -3px var(--mushaf-leaf-line);
 }
-/* The leaf being turned is a single sheet: no leaves beneath it. */
+/* The page and its number keep 7px at the leaves' side (QuranReaderScreen.tsx LEAF_EDGES_PX) and the slim
+   margin at the other: the page is as large as the screen allows with its leaves showing. A zoomed page is
+   centred as before. */
+.dithar-quran-immersive .dithar-mushaf-leaf[data-leaf-side="right"] {
+  margin-right: 7px;
+}
+.dithar-quran-immersive .dithar-mushaf-leaf[data-leaf-side="left"] {
+  margin-left: 7px;
+}
+.dithar-quran-immersive .dithar-mushaf-body[data-zoomed] .dithar-mushaf-leaf {
+  margin: auto;
+}
+/* The leaf being turned is a single sheet with no leaves beneath it: a soft shadow while it lifts (only while turning). */
 .dithar-quran-immersive .dithar-mushaf-turn-over .dithar-mushaf-sheet {
   box-shadow: 0 1px 2px rgba(60, 40, 10, 0.06), 0 6px 16px rgba(60, 40, 10, 0.07);
 }
@@ -331,6 +340,40 @@
   color: var(--color-text-muted);
   font-size: 15px;
   line-height: 1.4;
+}
+/* The page head (2026-12-06): in the empty band above the centred page, over the page's own width, on one
+   baseline just above its top edge. Absolutely placed, so the page, its lines and its folio don't move;
+   pointer-events: none, so every tap and swipe still reaches the page. No gold and no rule: the page's own
+   edge is the line beneath it. */
+.dithar-mushaf-head {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 0.4rem 0.45rem;
+  pointer-events: none;
+  z-index: 1;
+}
+.dithar-mushaf-head-surah {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--color-text-primary);
+  opacity: 0.82;
+}
+.dithar-mushaf-head-divisions {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
 }
 
 .dithar-mushaf-body[data-scrollable] {

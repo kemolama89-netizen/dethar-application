@@ -33,6 +33,7 @@ import { audioAdhkarOptionLabel } from "../data/audioAdhkarOptionLabels";
 import { dailyDayTimesLabels, miscDayTimesLabels, occasionLabels, weeklyScheduleLabels } from "../data/scheduleLabels";
 import { WEEKDAYS, loadDailyDayTimes, loadMiscDayTimes, saveDailyDayTimes, saveMiscDayTimes } from "../lib/weeklySchedule";
 import { WeekdayTimesEditor } from "./WeekdayTimesEditor";
+import { BackgroundLaunchHint } from "./BackgroundLaunchHint";
 import { hijriDateOf, loadOccasionSettings, occasionFor, saveOccasionSettings } from "../lib/islamicOccasions";
 import { HIJRI_ADJUSTMENT_MAX, HIJRI_ADJUSTMENT_MIN, loadHijriAdjustment, saveHijriAdjustment } from "../lib/hijriAdjustment";
 import { getDateTimeInfo } from "../lib/dateTime";
@@ -51,7 +52,7 @@ type Language = "ar" | "en";
 type Labels = (typeof audioAdhkarSettingsLabels)["ar"];
 
 const CARD = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" };
-const INPUT_CLASS = "rounded-lg border px-2 py-1 text-[13px]";
+const INPUT_CLASS = "min-h-[44px] rounded-lg border px-2 py-1 text-[13px]";
 const INPUT_STYLE = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)", color: "var(--color-text-primary)" };
 
 function Header({ title, onBack }: { title: string; onBack: () => void }) {
@@ -140,11 +141,11 @@ function EnableRow({ enabled, onToggle, t }: { enabled: boolean; onToggle: () =>
         onClick={onToggle}
         aria-pressed={enabled}
         aria-label={enabled ? t.disable : t.enable}
-        className="shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium"
+        className="relative shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium after:absolute after:inset-x-0 after:-inset-y-2"
         style={{
           borderColor: enabled ? "var(--color-gold)" : "var(--color-gold-soft)",
           background: enabled ? "var(--color-primary)" : "var(--color-surface)",
-          color: enabled ? "var(--color-gold)" : "var(--color-text-primary)",
+          color: enabled ? "var(--color-gold-on-primary)" : "var(--color-text-primary)",
         }}
       >
         {enabled ? t.disable : t.enable}
@@ -167,50 +168,6 @@ function ActionHint({ text, action, onAction }: { text: string; action: string; 
       >
         {action}
       </button>
-    </div>
-  );
-}
-
-const BACKGROUND_LAUNCH_HINT_KEY = "dithar.audioAdhkar.backgroundLaunchHintDismissed";
-
-function readHintDismissed(): boolean {
-  try {
-    return localStorage.getItem(BACKGROUND_LAUNCH_HINT_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-/**
- * HONOR/Huawei only: their "App launch" manager can hold DITHAR's alarms
- * after a swipe from Recents (see AlarmPolicy in AudioAdhkarLogic.kt).
- * Shown until dismissed once.
- */
-function BackgroundLaunchHint({ t }: { t: Labels }) {
-  const [dismissed, setDismissed] = useState(readHintDismissed);
-  if (dismissed) return null;
-  const dismiss = () => {
-    setDismissed(true);
-    try {
-      localStorage.setItem(BACKGROUND_LAUNCH_HINT_KEY, "1");
-    } catch {
-      // Not remembered: it shows again next time.
-    }
-  };
-  const button = "shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium";
-  return (
-    <div className="flex flex-col gap-2" data-background-launch-hint="">
-      <p className="text-[11.5px] leading-[1.6]" style={muted}>
-        {t.backgroundLaunchHint}
-      </p>
-      <div className="flex gap-2">
-        <button type="button" className={button} style={{ borderColor: "var(--color-gold)", ...primaryText }} onClick={() => void AudioAdhkarNative.openBackgroundLaunchSettings().catch(() => {})}>
-          {t.backgroundLaunchOpen}
-        </button>
-        <button type="button" data-dismiss-hint="" className={button} style={{ borderColor: "var(--color-gold-soft)", ...primaryText }} onClick={dismiss}>
-          {t.backgroundLaunchDismiss}
-        </button>
-      </div>
     </div>
   );
 }
@@ -244,7 +201,7 @@ function StatusBlock({
       {enabled && diagnostics && !diagnostics.notifications && (
         <ActionHint text={t.notificationsOff} action={t.notificationsAllow} onAction={() => void AudioAdhkarNative.openNotificationSettings().catch(() => {})} />
       )}
-      {enabled && diagnostics?.backgroundLaunchManaged && <BackgroundLaunchHint t={t} />}
+      {enabled && diagnostics?.backgroundLaunchManaged && <BackgroundLaunchHint t={t} storageKey="dithar.audioAdhkar.backgroundLaunchHintDismissed" />}
       {!isAudioAdhkarNativeAvailable() && (
         <p className="text-[11.5px] leading-[1.6]" style={muted}>
           {t.webOnly}
@@ -451,11 +408,11 @@ function OccasionsCard({ onChange }: { onChange: () => void }) {
           aria-label={t.enableRow}
           data-occasions-switch=""
           onClick={toggle}
-          className="shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium"
+          className="relative shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium after:absolute after:inset-x-0 after:-inset-y-2"
           style={{
             borderColor: enabled ? "var(--color-gold)" : "var(--color-gold-soft)",
             background: enabled ? "var(--color-primary)" : "var(--color-surface)",
-            color: enabled ? "var(--color-gold)" : "var(--color-text-primary)",
+            color: enabled ? "var(--color-gold-on-primary)" : "var(--color-text-primary)",
           }}
         >
           {enabled ? audioAdhkarSettingsLabels[language].disable : audioAdhkarSettingsLabels[language].enable}
@@ -836,11 +793,11 @@ export function AudioAdhkarSettingsView({ onBack, initialPage = "list" }: { onBa
             aria-label={t.master}
             data-master-switch=""
             onClick={master.toggle}
-            className="shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium"
+            className="relative shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium after:absolute after:inset-x-0 after:-inset-y-2"
             style={{
               borderColor: master.enabled ? "var(--color-gold)" : "var(--color-gold-soft)",
               background: master.enabled ? "var(--color-primary)" : "var(--color-surface)",
-              color: master.enabled ? "var(--color-gold)" : "var(--color-text-primary)",
+              color: master.enabled ? "var(--color-gold-on-primary)" : "var(--color-text-primary)",
             }}
           >
             {master.enabled ? t.disable : t.enable}

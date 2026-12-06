@@ -111,7 +111,9 @@ describe("in the widget's and reminders' rotation", () => {
         expect(isWidgetItem(item, "ar"), h.id).toBe(false);
       }
     }
-    expect(whole + previewed).toBe(47);
+    // 46 since the 2026-11-27 context restoration: bukhari-6777 is kept out (every cut that fits stops
+    // before «لا تقولوا هكذا…») and ibnmajah-3845 has no clean cut once its context is restored.
+    expect(whole + previewed).toBe(46);
   });
 
   it("native: the widget is given the preview; the notification and a tap keep the whole text", () => {
@@ -124,8 +126,8 @@ describe("in the widget's and reminders' rotation", () => {
     expect(opened).toMatchObject({ from: "library", item: { id: "hadith:bukhari-3366" } });
   });
 
-  it("the existing hadiths are unchanged: no preview, no narrator line added", () => {
-    for (const h of ENRICHED_HADITHS.filter((x) => !x.matnOnly)) expect(h.widgetPreviewAr, h.id).toBeUndefined();
+  it("the existing hadiths are unchanged: no preview (but bukhari-1469, tested on its own), no narrator line added", () => {
+    for (const h of ENRICHED_HADITHS.filter((x) => !x.matnOnly && x.id !== "bukhari-1469")) expect(h.widgetPreviewAr, h.id).toBeUndefined();
     expect(findReminderItem("hadith:muslim-2702")!.sourceAr.startsWith("الراوي")).toBe(false);
   });
 });

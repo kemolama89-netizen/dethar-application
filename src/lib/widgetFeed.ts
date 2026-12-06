@@ -95,6 +95,11 @@ export const WIDGET_WORDING_REVIEW: Readonly<Record<string, string>> = {
 const WAMDA_ID = /^lataif:w\d+$/;
 /** A diacritic or Qur'anic mark with no letter before it: drawn on a dotted circle. */
 const DETACHED_MARK = /(^|[\s«»"'(){}[\]،.:؛!؟-])[\u064B-\u065F\u0670\u06D6-\u06ED]/u;
+/**
+ * A Qur'anic waqf sign (U+06D6–U+06DC) after its word and one space, as the verified text
+ * writes it: drawn on its word, as the widget binds it (arabicTypography.bindDetachedMarks).
+ */
+const WAQF_SIGN_AFTER_WORD = /([\p{L}\p{M}])[ \u00A0](?=[\u06D6-\u06DC])/gu;
 /** Arabic presentation forms (except the ornate Qur'anic brackets ﴾ ﴿) and invisible direction/joiner controls. */
 const FRAGILE_CHARS = /[\uFB50-\uFD3D\uFD40-\uFDFF\uFE70-\uFEFF\u200B-\u200F\u202A-\u202E\u2066-\u2069]/u;
 const PAIRS: readonly [string, string][] = [
@@ -107,7 +112,7 @@ const PAIRS: readonly [string, string][] = [
 
 /** Why a text can't be shown correctly in the widget, or null. */
 export function widgetTextProblem(text: string): string | null {
-  if (DETACHED_MARK.test(text)) return "detached-mark";
+  if (DETACHED_MARK.test(text.replace(WAQF_SIGN_AFTER_WORD, "$1"))) return "detached-mark";
   if (FRAGILE_CHARS.test(text)) return "fragile-character";
   for (const [open, close] of PAIRS) {
     if (text.split(open).length !== text.split(close).length) return "unbalanced-bracket";

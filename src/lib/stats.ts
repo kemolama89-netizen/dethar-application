@@ -847,6 +847,30 @@ export function getDailyActivity(localDate: string): DailyActivity {
   };
 }
 
+export type WirdProgress = "done" | "partial" | "none";
+
+/**
+ * How far one day's Morning and Evening Adhkar got, from the events already recorded (read only):
+ *  - done: completed (a `wird-complete` — read to the end, or a whole session heard to its end;
+ *    exactly the lamps' and statistics' "completed");
+ *  - partial: not completed, but begun — a repetition read in that session, or a recording of it
+ *    heard (to its end or in part);
+ *  - none: nothing of it recorded. Opening a screen records nothing, so it never counts.
+ */
+export function getWirdProgress(localDate: string): Record<"morning" | "evening", WirdProgress> {
+  const done = { morning: false, evening: false };
+  const begun = { morning: false, evening: false };
+  for (const e of load()) {
+    if (resolvedLocalDate(e) !== localDate) continue;
+    const c = e.category;
+    if (c !== "morning" && c !== "evening") continue;
+    if (e.kind === "wird-complete") done[c] = true;
+    else if (e.kind === "listening" || (e.kind === "repetition" && (e.source === "written" || e.source === "audio"))) begun[c] = true;
+  }
+  const of = (c: "morning" | "evening"): WirdProgress => (done[c] ? "done" : begun[c] ? "partial" : "none");
+  return { morning: of("morning"), evening: of("evening") };
+}
+
 /**
  * What the app has already taken in, of what native queues while it is
  * closed, for one local day — so the end-of-day summary (which adds what is

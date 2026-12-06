@@ -23,8 +23,14 @@ describe("widgetTextProblem", () => {
     expect(widgetTextProblem("﴿ رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً ﴾")).toBeNull();
     expect(widgetTextProblem("«إنما الأعمال بالنيات»")).toBeNull();
   });
-  it("rejects a pause mark standing alone after a space (drawn on a dotted circle)", () => {
-    expect(widgetTextProblem("رَحْمَةِ اللَّهِ \u06DA إِنَّ اللَّهَ")).toBe("detached-mark");
+  it("accepts a waqf sign after its word and one space, as the verified Qur'an text writes it (the widget binds it to its word)", () => {
+    expect(widgetTextProblem("رَحْمَةِ اللَّهِ \u06DA إِنَّ اللَّهَ")).toBeNull();
+    expect(widgetTextProblem("رَحْمَةِ اللَّهِ\u00A0\u06DA إِنَّ اللَّهَ")).toBeNull();
+  });
+  it("still rejects a pause mark with no word before it (drawn on a dotted circle)", () => {
+    expect(widgetTextProblem("\u06DA إِنَّ اللَّهَ")).toBe("detached-mark");
+    expect(widgetTextProblem("اللَّهِ، \u06DA إِنَّ")).toBe("detached-mark");
+    expect(widgetTextProblem("« \u06DA")).toBe("detached-mark");
   });
   it("rejects a stray closing brace left from a verse range", () => {
     expect(widgetTextProblem("وَكَانُوا يَتَّقُونَ} [الآية 62-63]")).toBe("unbalanced-bracket");
@@ -162,7 +168,19 @@ describe("every Qur'anic text the widget draws (both interfaces)", () => {
     for (const { i, n } of items) {
       const drawn = n.widgetText || n.text;
       // Only brackets added — or, for a long hadith, its own opening word for word, ending «…» (widgetPreviewAr).
-      if (i.widgetPreviewAr) {
+      if (i.widgetPreviewAr && i.id === "hadith:bukhari-1469") {
+        // Its preview: pieces of its own text, word for word and in order, each cut marked «…», starting with its opening.
+        const letters = (t: string) => wording(t).replace(/\s/gu, "");
+        const pieces = drawn.split("…").map(letters).filter(Boolean);
+        expect(pieces.length, i.id).toBeGreaterThan(1);
+        expect(letters(n.text).startsWith(pieces[0]), i.id).toBe(true);
+        let from = 0;
+        for (const piece of pieces) {
+          const at = letters(n.text).indexOf(piece, from);
+          expect(at, `${i.id}: ${piece}`).toBeGreaterThanOrEqual(from);
+          from = at + piece.length;
+        }
+      } else if (i.widgetPreviewAr) {
         expect(drawn.endsWith("…"), i.id).toBe(true);
         const letters = (t: string) => wording(t).replace(/\s/gu, "");
         expect(letters(n.text).startsWith(letters(drawn.slice(0, -1))), i.id).toBe(true);

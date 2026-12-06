@@ -3,7 +3,11 @@ package com.dithar.app.floatingtasbeeh
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Shader
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
@@ -73,6 +77,11 @@ class FullScreenCounterView(
     private val location = IntArray(2)
 
     private val veilPaint = Paint()
+    // Optional background (FloatingBackgrounds): a built-in gradient, or a photo under a fixed scrim.
+    private var backgroundId: String = FloatingBackgrounds.DEFAULT
+    private var photo: Bitmap? = null
+    private val backgroundPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val photoMatrix = Matrix()
     private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val frameRect = RectF()
 
@@ -175,6 +184,45 @@ class FullScreenCounterView(
         colors = value
         applyColors()
         sheet?.setColors(value)
+    }
+
+    /**
+     * The chosen background: [FloatingBackgrounds.DEFAULT] draws exactly the veil as before;
+     * a built-in id draws its gradient; [FloatingBackgrounds.PHOTO] draws [bitmap] centre-cropped
+     * under the look's deep colour at [FloatingBackgrounds.PHOTO_SCRIM_ALPHA]. A photo id with no
+     * readable bitmap falls back to the default rather than showing nothing.
+     */
+    fun setBackground(id: String, bitmap: Bitmap?) {
+        backgroundId = if (id == FloatingBackgrounds.PHOTO && bitmap == null) FloatingBackgrounds.DEFAULT else id
+        photo = if (backgroundId == FloatingBackgrounds.PHOTO) bitmap else null
+        applyColors()
+        updateBackgroundShader()
+    }
+
+    private fun updateBackgroundShader() {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return
+        val gradient = FloatingBackgrounds.gradient(backgroundId)
+        backgroundPaint.shader = when {
+            gradient != null -> LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                gradient.stops.map { CounterStyle.parse(it) }.toIntArray(), null, Shader.TileMode.CLAMP,
+            )
+            photo != null -> android.graphics.BitmapShader(photo!!, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also {
+                val (scale, dx, dy) = FloatingBackgrounds.centerCrop(photo!!.width, photo!!.height, w, h)
+                photoMatrix.setScale(scale, scale)
+                photoMatrix.postTranslate(dx, dy)
+                it.setLocalMatrix(photoMatrix)
+            }
+            else -> null
+        }
+        invalidate()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateBackgroundShader()
     }
 
     /**
@@ -320,7 +368,11 @@ class FullScreenCounterView(
         val deep = CounterStyle.parse(colors.deepBottom)
         val ink = CounterStyle.parse(colors.ink)
         val gold = CounterStyle.parse(colors.gold)
-        veilPaint.color = CounterStyle.withAlpha(deep, VEIL_ALPHA)
+        veilPaint.color = when (backgroundId) {
+            FloatingBackgrounds.DEFAULT -> CounterStyle.withAlpha(deep, VEIL_ALPHA)
+            FloatingBackgrounds.PHOTO -> CounterStyle.withAlpha(deep, FloatingBackgrounds.PHOTO_SCRIM_ALPHA)
+            else -> android.graphics.Color.TRANSPARENT // a built-in gradient is already deep enough
+        }
         framePaint.color = CounterStyle.withAlpha(gold, 0.6f)
         framePaint.strokeWidth = 1.5f * density
         hint.setTextColor(CounterStyle.withAlpha(ink, 0.85f))
@@ -344,6 +396,7 @@ class FullScreenCounterView(
     }
 
     override fun dispatchDraw(canvas: Canvas) {
+        if (backgroundPaint.shader != null) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), veilPaint)
         val inset = 7f * density
         frameRect.set(inset, inset, width - inset, height - inset)

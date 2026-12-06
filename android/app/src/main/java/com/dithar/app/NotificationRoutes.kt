@@ -23,13 +23,15 @@ object NotificationRoutes {
     const val TASBEEH = "tasbeeh"
     /** Audio Adhkar in general (and an adhan-interrupted session's "Resume Adhkar", whose banner is there). */
     const val AUDIO = "audio"
+    /** The Hifz daily reminder (hifz/) → «خطتي», today's plan. Opening it records nothing. */
+    const val HIFZ_PLAN = "hifz-plan"
 
     /** One Audio Adhkar section's list ("morning", "evening", "misc"): where its playback, Play All and its resume are. */
     fun audio(section: String): String = "$AUDIO:$section"
 
     /** Every route the app understands (the app ignores anything else — only the app's own screens). */
     fun isKnown(route: String): Boolean =
-        route in setOf(STATISTICS, PRAYER, TASBEEH, AUDIO, "settings") || route in setOf("morning", "evening", "misc").map(::audio)
+        route in setOf(STATISTICS, PRAYER, TASBEEH, AUDIO, HIFZ_PLAN, "settings") || route in setOf("morning", "evening", "misc").map(::audio)
 
     /**
      * The tap of a notification about [route]. One request code per route, with UPDATE_CURRENT: two

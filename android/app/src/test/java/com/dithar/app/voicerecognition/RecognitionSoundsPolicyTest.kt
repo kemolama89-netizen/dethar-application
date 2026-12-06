@@ -64,4 +64,14 @@ class RecognitionSoundsPolicyTest {
         assertEquals(emptyList<Int>(), RecognitionSoundsPolicy.decode(""))
         assertEquals(listOf(3), RecognitionSoundsPolicy.decode("3,x,2,3"))
     }
+
+    @Test
+    fun onceSystemSoundsAreFoundToFollowTheRingerTheyAreNeverMutedAgain() {
+        // The ringer, vibration and Do Not Disturb are then never switched (and switched back) at each session.
+        assertEquals(listOf(AudioManager.STREAM_MUSIC), RecognitionSoundsPolicy.streamsToMute(otherMediaPlaying = false, systemLinkedToRinger = true))
+        assertEquals(emptyList<Int>(), RecognitionSoundsPolicy.streamsToMute(otherMediaPlaying = true, systemLinkedToRinger = true))
+        for (playing in listOf(true, false)) {
+            assertFalse(RecognitionSoundsPolicy.streamsToMute(playing, systemLinkedToRinger = true).contains(AudioManager.STREAM_SYSTEM))
+        }
+    }
 }

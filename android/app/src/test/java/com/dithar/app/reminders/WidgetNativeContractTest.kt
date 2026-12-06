@@ -113,6 +113,10 @@ class WidgetNativeContractTest {
                     if (Character.getType(cp) != Character.NON_SPACING_MARK.toInt()) continue
                     val before = if (k == 0) null else cps[k - 1]
                     val detached = before == null || Character.isWhitespace(before) || before == 0x00A0 || before == '\n'.code
+                    // A Qur'anic waqf sign (U+06D6–U+06DC) is written after its word and a space; the app
+                    // makes that space a no-break space, so the sign is laid out with its word.
+                    val waqfOnItsWord = cp in 0x06D6..0x06DC && before == 0x00A0 && k >= 2 && !Character.isWhitespace(cps[k - 2])
+                    if (waqfOnItsWord) continue
                     assertFalse("${item.id} $field: mark U+${Integer.toHexString(cp)} at $k in «$s»", detached)
                 }
             }
@@ -156,6 +160,19 @@ class WidgetNativeContractTest {
                     // A long hadith's widget preview (widgetPreviewAr): its own opening, word for word, ending «…».
                     val letters = { t: String -> stripped(t).replace(Regex("\\s"), "") }
                     assertTrue(item.id, letters(item.text).startsWith(letters(item.widgetShownText.dropLast(1))))
+                } else if (item.id == "hadith:bukhari-1469") {
+                    // Its preview: pieces of its own text, word for word and in order, each cut marked «…»,
+                    // starting with the text's own opening (data/widgetContent.ts widgetPreviewAr).
+                    val letters = { t: String -> stripped(t).replace(Regex("\\s"), "") }
+                    val pieces = item.widgetShownText.split("…").map(letters).filter { it.isNotEmpty() }
+                    assertTrue(item.id, pieces.size > 1 && item.widgetShownText != item.text)
+                    assertTrue(item.id, letters(item.text).startsWith(pieces.first()))
+                    var from = 0
+                    for (piece in pieces) {
+                        val at = letters(item.text).indexOf(piece, from)
+                        assertTrue("${item.id}: «$piece»", at >= from)
+                        from = at + piece.length
+                    }
                 } else {
                     assertEquals(item.id, stripped(item.text), stripped(item.widgetShownText))
                 }

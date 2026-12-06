@@ -16,13 +16,14 @@ class NotificationRoutesTest {
     @Test
     fun theRoutesAreTheOnesTheAppUnderstands() {
         assertEquals("audio:morning", NotificationRoutes.audio("morning"))
-        for (r in listOf("statistics", "prayer", "tasbeeh", "audio", "settings", "audio:morning", "audio:evening", "audio:misc")) assertTrue(r, NotificationRoutes.isKnown(r))
+        for (r in listOf("statistics", "prayer", "tasbeeh", "audio", "settings", "audio:morning", "audio:evening", "audio:misc", "hifz-plan")) assertTrue(r, NotificationRoutes.isKnown(r))
+        assertEquals("hifz-plan", NotificationRoutes.HIFZ_PLAN)
         for (r in listOf("", "home", "audio:quran")) assertFalse(r, NotificationRoutes.isKnown(r))
     }
 
     @Test
     fun eachRouteHasItsOwnRequestCode_soNoNotificationOverwritesAnothersTarget() {
-        val routes = listOf("statistics", "prayer", "tasbeeh", "audio", "audio:morning", "audio:evening", "audio:misc")
+        val routes = listOf("statistics", "prayer", "tasbeeh", "audio", "audio:morning", "audio:evening", "audio:misc", "hifz-plan")
         assertEquals(routes.size, routes.map(NotificationRoutes::requestCode).toSet().size)
         assertEquals(NotificationRoutes.requestCode("prayer"), NotificationRoutes.requestCode("prayer"))
     }

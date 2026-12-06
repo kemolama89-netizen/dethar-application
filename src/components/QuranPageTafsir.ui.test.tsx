@@ -230,6 +230,38 @@ describe("the page's Tafsir in the reader's side panel", () => {
     expect(one("[data-wm-float-scroll]")!.scrollTop).toBe(120);
   });
 
+  it("the book button: 34 px with a 44 px tap ring beside the page, never over it — and its earlier 28 px where only that fits in its place", async () => {
+    const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top, toJSON() {} }) as DOMRect;
+    let pageTop = 100;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.hasAttribute("data-quran-swipe")) return rect(0, 0, 390, 844);
+      if (this.hasAttribute("data-quran-sheet")) return rect(7, pageTop, 383, 709);
+      if (this.hasAttribute("data-quran-folio")) return rect(7, 709, 383, 739);
+      return rect(0, 0, 0, 0);
+    });
+    await open();
+    await turnOn();
+    await waitForPanelPage(22);
+    click(one("[data-wm-close]")!);
+    let icon = one("[data-wm-icon]")!;
+    expect(icon.style.width).toBe("34px");
+    expect(icon.classList.contains("dithar-wm-icon--tight")).toBe(false);
+    expect(icon.querySelector("svg")!.getAttribute("width")).toBe("16");
+    // Its whole 44 px tap ring (5 px around it) stays above the page.
+    expect(parseFloat(icon.style.top) + 34 + 5).toBeLessThanOrEqual(pageTop);
+    // A tap on it still opens the Tafsir.
+    click(icon);
+    expect(one("[data-wm-float]")).not.toBeNull();
+    // Very little room above the page (a short screen): the 34 px icon doesn't fit there, so the earlier
+    // 28 px one stays in its place rather than the larger one moving elsewhere.
+    pageTop = 41;
+    click(one("[data-wm-close]")!);
+    icon = one("[data-wm-icon]")!;
+    expect(icon.style.width).toBe("28px");
+    expect(icon.classList.contains("dithar-wm-icon--tight")).toBe(true);
+    expect(parseFloat(icon.style.top) + 28).toBeLessThanOrEqual(pageTop);
+  });
+
   it("closed, always keeps the small reopen button — even where no spot beside the page is free — and closing never turns the feature off", async () => {
     // jsdom lays nothing out, so no spot beside the page is found: the button falls back to the panel's own area.
     await open();

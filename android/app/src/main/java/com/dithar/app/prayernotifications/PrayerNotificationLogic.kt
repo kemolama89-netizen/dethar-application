@@ -74,8 +74,13 @@ object PrayerNotificationPlan {
         else -> AdhanDecision.PLAY
     }
 
-    /** Fixed notification id per prayer: a new day's Fajr replaces yesterday's, never stacks. */
-    fun notificationId(prayer: String): Int = 7410 + PRAYERS.indexOf(prayer).coerceAtLeast(0)
+    /**
+     * Fixed notification id per prayer: a new day's Fajr replaces yesterday's, never stacks.
+     * 7450–7454 (2026-12-06): previously 7410–7414, where Fajr shared 7410 with the dhikr reminder and
+     * Dhuhr shared 7411 with the end-of-day summary (RemindersScheduler), so each replaced the other.
+     */
+    const val NOTIFICATION_ID_BASE = 7450
+    fun notificationId(prayer: String): Int = NOTIFICATION_ID_BASE + PRAYERS.indexOf(prayer).coerceAtLeast(0)
 
     val PRAYERS = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
 }

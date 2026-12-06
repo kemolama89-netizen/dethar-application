@@ -13,7 +13,7 @@ import type { ContactDraft, ContactField, SendFailure } from "../lib/contactMess
 // sub-views.
 
 const CARD = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" };
-const INPUT_CLASS = "w-full rounded-lg border px-3 py-2 text-[13.5px] outline-none";
+const INPUT_CLASS = "min-h-[44px] w-full rounded-lg border px-3 py-2 text-[13.5px] outline-none";
 const INPUT_STYLE = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)", color: "var(--color-text-primary)" };
 const INPUT_ERROR_STYLE = { ...INPUT_STYLE, borderColor: "var(--color-primary)" };
 const muted = { color: "var(--color-text-muted)" };

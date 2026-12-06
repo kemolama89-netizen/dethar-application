@@ -235,4 +235,46 @@ class PrayerNotificationTest {
         assertTrue(interrupt.contains("sessionSection.isDaily && !manualSession")) // a «استماع» dhikr is never offered back
         assertTrue(service.contains("setUsage(AudioAttributes.USAGE_MEDIA)")) // option (a): media volume
     }
+
+    // ---- diagnostics for a refused background adhan start (HONOR X7c, 2026-11-27) ----
+
+    @Test
+    fun theAlarmsArrivalAndTheDeviceStateAreRecordedBeforeAnyDecision() {
+        val receiver = scheduler.substringAfter("class PrayerNotificationReceiver").substringBefore("class PrayerNotificationRescheduleReceiver")
+        val received = receiver.indexOf("store.appendEvent(\"alarm received armedFor=")
+        assertTrue(received >= 0)
+        assertTrue(received < receiver.indexOf("PrayerNotificationPlan.fire("))
+        assertTrue(receiver.contains("PrayerNotificationScheduler.deviceState(context)"))
+    }
+
+    @Test
+    fun aRefusedStartRecordsWhatAndroidSawAndStillReportsTheRefusal() {
+        val receiver = scheduler.substringAfter("class PrayerNotificationReceiver").substringBefore("class PrayerNotificationRescheduleReceiver")
+        val context = receiver.indexOf("if (refused != null) store.appendEvent(\"adhan refusal context: ")
+        assertTrue(context >= 0)
+        assertTrue(context < receiver.indexOf("if (refused != null) return \"start refused: \$refused\""))
+        val state = scheduler.substringAfter("fun deviceState(").substringBefore("fun buildInfo(")
+        for (field in listOf("backgroundRestricted=", "batteryUnrestricted=", "standbyBucket=", "mediaVolume=", "screenOn=", "dozing=")) {
+            assertTrue(field, state.contains(field))
+        }
+        assertTrue(scheduler.substringAfter("fun buildInfo(").contains("build=\${Build.DISPLAY}"))
+    }
+
+    @Test
+    fun diagnosticsNeverThrowAndOnlyLookUpTheAlarmSlot() {
+        for (name in listOf("fun alarmState(", "fun deviceState(")) {
+            val body = scheduler.substringAfter(name).substringBefore("\n    }\n")
+            assertTrue(name, body.contains("} catch (e: Exception) {"))
+        }
+        // The registration check looks the slot up (FLAG_NO_CREATE) — it never creates or replaces the armed alarm.
+        assertTrue(scheduler.substringAfter("fun alarmState(").contains("broadcast(context, PendingIntent.FLAG_NO_CREATE) != null"))
+        assertTrue(scheduler.contains("private fun pendingIntent(context: Context): PendingIntent = broadcast(context, PendingIntent.FLAG_UPDATE_CURRENT)!!"))
+    }
+
+    @Test
+    fun everyReArmRecordsWhatWasArmed() {
+        val reschedule = scheduler.substringAfter("class PrayerNotificationRescheduleReceiver")
+        assertTrue(reschedule.contains("val nextAt = PrayerNotificationScheduler.reschedule(context)"))
+        assertTrue(reschedule.contains("appendEvent(\"re-armed next=\${nextAt ?: \"none\"} \${PrayerNotificationScheduler.alarmState(context)}\")"))
+    }
 }

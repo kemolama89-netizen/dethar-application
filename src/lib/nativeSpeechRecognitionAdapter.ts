@@ -19,6 +19,36 @@ function makeFakeResult(text: string, isFinal: boolean): FakeResult {
   return arr;
 }
 
+/**
+ * Continuous native sessions (Android 13+ on-device, VoiceRecognitionPlugin.kt): one session hears
+ * phrase after phrase, each with its own `segment` number. Each phrase is delivered at its own
+ * resultIndex (= segment), and the first event of a new phrase carries `segmentStarted`: that phrase
+ * is new audio, never a resend of the previous one, so useVoiceTasbeeh starts the matcher's resend
+ * memory afresh there (VoiceTasbeehMatcher.resetSession — target progress is kept, so a phrase split
+ * by a pause still completes). An event for a phrase already moved past is dropped. The default
+ * one-phrase recognizer sends no `segment`: always 0, never `segmentStarted` — unchanged.
+ */
+export interface NativeSegmentInfo {
+  segmentStarted?: boolean;
+}
+
+/**
+ * Two native-only additions to the SpeechRecognition shape (2026-12-04). useVoiceTasbeeh reads both
+ * optionally, so the browser recognizer, which has neither, is unaffected.
+ *  - `onalive`: a continuous session reports, while the microphone delivers audio, that it is
+ *    still alive (ContinuousRecognition.kt ALIVE_INTERVAL_MS). It sends nothing else during
+ *    silence, so without this the recognizer-stall check took silence for a stall.
+ *  - `release()` (static): ends the native side completely (VoiceRecognitionPlugin.abortSession,
+ *    which restores the streams muted for the recognizer's tones and frees the recognizer). It is
+ *    for when listening stops after a session has already ended by itself, such as an error that
+ *    stops Voice Tasbeeh or a disable during a retry pause. abort() can't do this then, since there
+ *    is no live session left to abort. Before this, the system and media streams stayed muted
+ *    until the app restarted, and the Adhan and Audio Adhkar play on the media stream.
+ */
+export interface NativeRecognitionExtras {
+  onalive?: ((this: SpeechRecognition) => void) | null;
+}
+
 // Implements the SAME ambient `SpeechRecognition` interface
 // (speechRecognition.d.ts) the browser's real webkitSpeechRecognition
 // satisfies, backed by the native Android VoiceRecognition Capacitor
@@ -57,6 +87,12 @@ export class NativeAndroidSpeechRecognition extends EventTarget implements Speec
   onspeechend: ((this: SpeechRecognition, ev: Event) => void) | null = null;
   onaudioend: ((this: SpeechRecognition, ev: Event) => void) | null = null;
   onnomatch: ((this: SpeechRecognition, ev: Event) => void) | null = null;
+  onalive: ((this: SpeechRecognition) => void) | null = null;
+
+  /** See NativeRecognitionExtras. Safe to call when nothing is running. */
+  static release(): void {
+    void VoiceRecognitionNative.abortSession().catch(() => {});
+  }
 
   private sessionId: string | null = null;
   private handles: PluginListenerHandle[] = [];
@@ -68,6 +104,7 @@ export class NativeAndroidSpeechRecognition extends EventTarget implements Speec
     const sessionId = `native-${Date.now()}-${nextSessionCounter++}`;
     this.sessionId = sessionId;
     const isCurrent = () => this.sessionId === sessionId;
+    let currentSegment = 0;
 
     void VoiceRecognitionNative.addListener("sessionStart", (data) => {
       if (data.sessionId !== sessionId || !isCurrent()) return;
@@ -93,9 +130,21 @@ export class NativeAndroidSpeechRecognition extends EventTarget implements Speec
 
     void VoiceRecognitionNative.addListener("result", (data) => {
       if (data.sessionId !== sessionId || !isCurrent()) return;
-      const results = [makeFakeResult(data.text, data.isFinal)];
-      const event = { resultIndex: 0, results } as unknown as SpeechRecognitionEvent;
+      const segment = typeof data.segment === "number" && Number.isInteger(data.segment) && data.segment > 0 ? data.segment : 0;
+      if (segment < currentSegment) return; // a phrase already moved past: never processed again
+      const segmentStarted = segment > currentSegment;
+      currentSegment = segment;
+      // useVoiceTasbeeh matches from resultIndex to the end, i.e. exactly this one phrase; the earlier
+      // indices are empty placeholders (only ever read by dev diagnostics), as in the browser's own shape.
+      const results: FakeResult[] = Array.from({ length: segment }, () => makeFakeResult("", true));
+      results.push(makeFakeResult(data.text, data.isFinal));
+      const event = { resultIndex: segment, results, segmentStarted } as unknown as SpeechRecognitionEvent;
       this.onresult?.call(this, event);
+    }).then((handle) => this.handles.push(handle));
+
+    void VoiceRecognitionNative.addListener("alive", (data) => {
+      if (data.sessionId !== sessionId || !isCurrent()) return;
+      this.onalive?.call(this);
     }).then((handle) => this.handles.push(handle));
 
     void VoiceRecognitionNative.addListener("error", (data) => {
@@ -116,7 +165,7 @@ export class NativeAndroidSpeechRecognition extends EventTarget implements Speec
     }).then((handle) => this.handles.push(handle));
 
     // Read on every pass, so a change to the switch applies from the next one.
-    VoiceRecognitionNative.startSession({ sessionId, language: this.lang || "ar-SA", recognitionSounds: loadRecognitionSoundsEnabled() }).catch(() => {
+    VoiceRecognitionNative.startSession({ sessionId, language: this.lang || "ar-SA", recognitionSounds: loadRecognitionSoundsEnabled(), continuous: true }).catch(() => {
       // A rejected native call — e.g. the OS-level microphone permission
       // dialog was declined, or the device has no bound
       // RecognitionService at all (see VoiceRecognitionPlugin.kt's own

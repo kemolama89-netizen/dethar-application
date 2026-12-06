@@ -55,6 +55,35 @@ export interface NativeFavoriteOp {
   commentText: string | null;
 }
 
+/** One planned Encouragement & Dhikr reminder time (lib/encouragementReminders.ts buildEncouragementSlots). */
+export interface NativeEncouragementSlot {
+  /** "enc:<YYYY-MM-DD>:<HHmm>": posted once, whatever syncs follow. */
+  key: string;
+  at: number;
+  /** Device-local date of [at], "YYYY-MM-DD" (the statistics' day). */
+  date: string;
+  period: "morning" | "daytime" | "evening" | "night" | "late";
+  /** After this it is no longer posted (its period ended, or the next slot came). */
+  until: number;
+  /** When that day's permitted hours end: the quiet lock-screen card is gone by then (the alert ignores it). */
+  quietAt?: number;
+  /** When its period ends: the quiet card stays until then (or quietAt, if earlier), replaced in place by a newer time. */
+  periodEnd?: number;
+}
+
+export interface NativeEncouragementPayload {
+  enabled: boolean;
+  /** "card": one quiet ongoing notification renewed at each time (the default); "alert": a notification at each time. */
+  display?: "card" | "alert";
+  language: "ar" | "en";
+  /** The approved messages, each in the interface language only (Arabic or English). */
+  messages: { id: number; category: string; text: string; onlyWithoutWirdToday: boolean }[];
+  slots: NativeEncouragementSlot[];
+  titles: { morning: string; evening: string; general: string };
+  /** Today's Morning/Evening Adhkar progress as the app recorded it (lib/stats.ts getWirdProgress). */
+  progress: { date: string; morning: "done" | "partial" | "none"; evening: "done" | "partial" | "none" };
+}
+
 /** One encouragement as native shows it: the message, and its credit line when grounded in a source. */
 export interface NativeEncouragement {
   id: string;
@@ -94,6 +123,14 @@ export interface RemindersPlugin {
   setCustomBackground(options: { jpegBase64?: string; clear?: boolean }): Promise<void>;
   /** The time-based content notifications (lib/timedContent.ts): replaces every stored entry; keys already posted stay posted. */
   setTimedContent(options: { language: "ar" | "en"; entries: { key: string; kind: string; at: number; title: string; item: NativeReminderItem }[] }): Promise<{ nextAt: number | null }>;
+  /**
+   * The Encouragement & Dhikr reminders (lib/encouragementReminders.ts): the settings, the approved
+   * messages, the planned slots and today's Adhkar progress. Replaces what is stored; slots already
+   * posted stay posted. Safe to repeat.
+   */
+  setEncouragement(options: NativeEncouragementPayload): Promise<{ nextAt: number | null }>;
+  /** A Written Adhkar reading session is open until [readingUntil] (0 = none): no encouragement posts meanwhile. */
+  setEncouragementActivity(options: { readingUntil: number }): Promise<void>;
   getWidgetStatus(): Promise<{ count: number; pinSupported: boolean }>;
   requestPinWidget(): Promise<{ requested: boolean }>;
   /** The reminder the app was launched from (a notification or the widget), and the comment shown with it, once. */

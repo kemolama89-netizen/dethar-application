@@ -11,6 +11,7 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { LookProvider } from "../theme/LookContext";
 import { SettingsScreen } from "./SettingsScreen";
 import { LanguageProvider } from "../theme/LanguageContext";
 import { ThemeProvider } from "../theme/ThemeContext";
@@ -33,6 +34,7 @@ async function mountSettingsScreen(onNavigateToAudio: () => void = () => {}, ope
       <LanguageProvider>
         <ThemeProvider>
           <PaletteProvider>
+            <LookProvider>
             <QuranReciterProvider>
               <AdhkarNavContext.Provider value={openAdhkar}>
                 <SettingsScreen
@@ -43,6 +45,7 @@ async function mountSettingsScreen(onNavigateToAudio: () => void = () => {}, ope
                 />
               </AdhkarNavContext.Provider>
             </QuranReciterProvider>
+            </LookProvider>
           </PaletteProvider>
         </ThemeProvider>
       </LanguageProvider>,
@@ -86,35 +89,22 @@ describe("SettingsScreen — bottom navigation", () => {
   });
 });
 
-describe("SettingsScreen — Floating Tasbeeh entry", () => {
-  it("renders a Floating Tasbeeh row on the main menu", async () => {
+// Settings → السبحة (2026-12-04) replaced the separate «السبحة العائمة» page: one row, «السبحة».
+describe("SettingsScreen — Tasbeeh entry", () => {
+  it("has one «السبحة» row and no separate «السبحة العائمة» label", async () => {
     const { container, unmount } = await mountSettingsScreen();
-    expect(() => findButtonByText(container, t.floatingTasbeehRow)).not.toThrow();
+    const row = container.querySelector<HTMLElement>("[data-settings-row='tasbeeh']")!;
+    expect(row.textContent).toContain("السبحة");
+    expect(container.querySelector("[data-settings-menu]")!.textContent).not.toContain("السبحة العائمة");
     await unmount();
   });
 
-  it("falls back to the 'coming soon' status card on a platform with no native bridge (this test's real jsdom environment)", async () => {
+  it("opens Settings → السبحة, and Back returns to the menu", async () => {
     const { container, unmount } = await mountSettingsScreen();
-    await click(findButtonByText(container, t.floatingTasbeehRow));
-
-    expect(container.textContent).toContain(t.floatingTasbeehComingSoonTitle);
-    expect(container.textContent).toContain(t.floatingTasbeehComingSoonBody);
-    // No enable/disable toggle should ever appear where there is nothing
-    // native for it to control.
-    expect(() => findButtonByText(container, t.floatingTasbeehEnableLabel)).toThrow();
-
-    await unmount();
-  });
-
-  it("back button returns to the main Settings menu", async () => {
-    const { container, unmount } = await mountSettingsScreen();
-    await click(findButtonByText(container, t.floatingTasbeehRow));
-    expect(container.textContent).toContain(t.floatingTasbeehPageTitle);
-
-    const backButton = container.querySelector(`button[aria-label="${t.back}"]`) as HTMLButtonElement;
-    await click(backButton);
-    expect(() => findButtonByText(container, t.floatingTasbeehRow)).not.toThrow();
-
+    await click(container.querySelector<HTMLElement>("[data-settings-row='tasbeeh']")!);
+    expect(container.querySelector("[data-tasbeeh-settings]")).not.toBeNull();
+    await click(container.querySelector(`button[aria-label="${t.back}"]`) as HTMLButtonElement);
+    expect(container.querySelector("[data-settings-menu]")).not.toBeNull();
     await unmount();
   });
 });
@@ -254,7 +244,7 @@ describe("SettingsScreen — the menu in five groups", () => {
   const GROUPS: [string, string[]][] = [
     ["record", ["statistics", "favorites"]],
     ["prayer", ["location", "prayer-notifications", "adhan-audio"]],
-    ["adhkar", ["audio-adhkar", "floating-tasbeeh", "reminders", "daily-summary", "journey-notify", "weekly-schedule"]],
+    ["adhkar", ["audio-adhkar", "tasbeeh", "reminders", "daily-summary", "journey-notify", "hifz-notify", "weekly-schedule"]],
     ["sound", ["audio-settings", "appearance", "widget"]],
     ["help", ["app-tour", "contact", "about"]],
   ];
@@ -268,8 +258,8 @@ describe("SettingsScreen — the menu in five groups", () => {
       expect([...groups[i].querySelectorAll<HTMLElement>("[data-settings-row]")].map((r) => r.dataset.settingsRow)).toEqual(rows);
     }
     const all = [...container.querySelectorAll<HTMLElement>("[data-settings-menu] [data-settings-row]")].map((r) => r.dataset.settingsRow);
-    expect(all).toHaveLength(17);
-    expect(new Set(all).size).toBe(17);
+    expect(all).toHaveLength(18);
+    expect(new Set(all).size).toBe(18);
     await unmount();
   });
 

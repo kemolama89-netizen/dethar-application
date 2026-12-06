@@ -21,6 +21,7 @@ import { loadHolidayStart, loadWeeklySchedule } from "../lib/weeklySchedule";
 import { loadReminderSettings } from "../lib/reminderSettings";
 import { loadSummarySettings } from "../lib/dailySummary";
 import { loadOccasionSettings } from "../lib/islamicOccasions";
+import { loadEncouragementSettings } from "../lib/encouragementReminders";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -125,6 +126,20 @@ describe("Settings → Reminders and Home-screen widget", () => {
     await click(container.querySelector("[data-category='lataif']")!);
     await click(container.querySelector("[data-category='virtue']")!);
     expect(loadReminderSettings().categories).toEqual({ dua: false, hadith: false, virtue: true, poetry: false, lataif: false });
+  });
+
+  it("Encouragement reminders: the quiet lock-screen card is the default display, and the alert can be chosen and is kept", async () => {
+    mount(<RemindersSettingsView onBack={() => {}} onOpenWidget={() => {}} />);
+    const select = container.querySelector<HTMLSelectElement>("[data-encouragement-display]")!;
+    expect(select.value).toBe("card");
+    expect([...select.options].map((o) => o.textContent)).toEqual(["بطاقة هادئة على شاشة القفل", "تنبيه عند كل موعد"]);
+    expect(container.querySelector("[data-encouragement-display-hint]")!.textContent).toContain("بلا صوت ولا اهتزاز");
+    await act(async () => {
+      select.value = "alert";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(loadEncouragementSettings().display).toBe("alert");
+    expect(container.querySelector("[data-encouragement-display-hint]")!.textContent).toContain("عند كل موعد");
   });
 
   it("Widget page: chooses a fixed background and explains the widget apart from notifications", async () => {

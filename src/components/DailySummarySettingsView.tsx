@@ -15,7 +15,7 @@ import { AudioAdhkarNative, isAudioAdhkarNativeAvailable } from "../lib/audioAdh
 // notifies remindersSync.ts, which re-arms the native summary at once.
 
 const CARD = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" };
-const INPUT_CLASS = "rounded-lg border px-2 py-1 text-[13px]";
+const INPUT_CLASS = "min-h-[44px] rounded-lg border px-2 py-1 text-[13px]";
 const INPUT_STYLE = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)", color: "var(--color-text-primary)" };
 const muted = { color: "var(--color-text-muted)" };
 const primaryText = { color: "var(--color-text-primary)" };
@@ -95,11 +95,11 @@ export function DailySummarySettingsView({ onBack }: { onBack: () => void }) {
             aria-label={t.master}
             data-summary-switch=""
             onClick={() => void toggle()}
-            className="shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium"
+            className="relative shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium after:absolute after:inset-x-0 after:-inset-y-2"
             style={{
               borderColor: settings.enabled ? "var(--color-gold)" : "var(--color-gold-soft)",
               background: settings.enabled ? "var(--color-primary)" : "var(--color-surface)",
-              color: settings.enabled ? "var(--color-gold)" : "var(--color-text-primary)",
+              color: settings.enabled ? "var(--color-gold-on-primary)" : "var(--color-text-primary)",
             }}
           >
             {settings.enabled ? t.disable : t.enable}

@@ -38,7 +38,9 @@ import { MISC_DUAS } from "../data/misc-library";
 import type { MiscDuaItem } from "../data/misc-library";
 import { HADITHS, translateHadithGradeToEnglish, translateHadithReferenceToEnglish, translateHadithSourceToEnglish } from "../data/hadith";
 import { dhikrItems, sourceAr as tasbeehSourceAr } from "../data/tasbeeh";
-import { WAMDAT, getWamdaSourceCitation, getWamdaVerseReference, getWamdaVerseText } from "../data/wamdat";
+import { WAMDAT, getWamdaQuranRef, getWamdaSourceCitation, getWamdaVerseReference, getWamdaVerseText } from "../data/wamdat";
+import type { WamdaEntry } from "../data/wamdat";
+import { quranicDuaWithPauseMarks, verseKeys, withTanzilPauseMarks } from "./quranPauseMarks";
 import { QURAN_LATAIF } from "../data/quranLataif";
 import { approvedEdits, contentReviewVersion, isPublished } from "./contentReview";
 import { AUDIT_ENFORCED, auditShowsEnglish, inAuditScope, reminderAuditApproved } from "./religiousAudit";
@@ -121,10 +123,15 @@ function virtueEvidence(tasbeehId: number): ReminderEvidence | undefined {
   return { kind: "hadith", ar: item.virtue_ar, en: item.virtue_en || undefined, sourceAr, sourceEn: item.source || undefined };
 }
 
+/** A Wamada's verse as shown: each cited verse it holds whole, with Tanzil's pause marks (lib/quranPauseMarks.ts). */
+function wamdaVerseShown(entry: WamdaEntry): string {
+  return withTanzilPauseMarks(getWamdaVerseText(entry), verseKeys(getWamdaQuranRef(entry)));
+}
+
 function quranEvidence(wamdaId: number): ReminderEvidence | undefined {
   const entry = WAMDAT.find((w) => w.id === wamdaId);
   if (!entry) return undefined;
-  return { kind: "quran", ar: getWamdaVerseText(entry), sourceAr: getWamdaVerseReference(entry), sourceEn: undefined };
+  return { kind: "quran", ar: wamdaVerseShown(entry), sourceAr: getWamdaVerseReference(entry), sourceEn: undefined };
 }
 
 /** The verified evidence a reflection theme points to (data/dhikrReflections.ts). */
@@ -146,7 +153,7 @@ function libraryDuaItems(): ReminderItem[] {
     id: `dua:${d.id}`,
     category: "dua" as const,
     kind: d.isQuranic ? ("quran-dua" as const) : ("dua" as const),
-    textAr: d.text_ar,
+    textAr: d.isQuranic ? quranicDuaWithPauseMarks(`dua:${d.id}`, d.text_ar) : d.text_ar,
     meaningEn: d.englishMeaning || undefined,
     sourceAr: d.source_ar ?? "",
     sourceEn: d.source_en || undefined,
@@ -162,7 +169,7 @@ function enrichedDuaItems(): ReminderItem[] {
     id: `dua:${d.id}`,
     category: "dua" as const,
     kind: d.kind === "quran" ? ("quran-dua" as const) : ("dua" as const),
-    textAr: d.textAr,
+    textAr: d.kind === "quran" ? quranicDuaWithPauseMarks(`dua:${d.id}`, d.textAr) : d.textAr,
     meaningEn: d.meaningEn,
     sourceAr: d.sourceAr,
     sourceEn: d.sourceEn,
@@ -268,7 +275,7 @@ function wamdatItems(): ReminderItem[] {
     id: `lataif:w${w.id}`,
     category: "lataif" as const,
     kind: "lataif" as const,
-    textAr: getWamdaVerseText(w),
+    textAr: wamdaVerseShown(w),
     sourceAr: getWamdaVerseReference(w),
     evidence: { kind: "insight" as const, ar: w.insightAr, en: w.insightEn || undefined, sourceAr: w.source, sourceEn: getWamdaSourceCitation(w, "en") },
     comments: [],
@@ -298,7 +305,10 @@ function verseItems(): ReminderItem[] {
     id: `lataif:verse:${v.id}`,
     category: "lataif" as const,
     kind: "quran" as const,
-    textAr: v.textAr,
+    // The verse exactly as fetched (quran.com text_imlaei), its waqf signs ۚ ۖ ۗ included — not
+    // `textAr`, the copy with them removed. The widget keeps each sign on its word
+    // (arabicTypography.bindDetachedMarks); nothing in the verse itself is changed.
+    textAr: v.sourceTextAr,
     meaningEn: v.meaningEn,
     sourceAr: v.sourceAr,
     sourceEn: v.sourceEn,

@@ -191,6 +191,24 @@ class RemindersPlugin : Plugin() {
         call.resolve(JSObject().put("nextAt", at ?: JSONObject.NULL))
     }
 
+    /**
+     * The Encouragement & Dhikr reminders (lib/encouragementReminders.ts): settings, the approved
+     * messages, the planned times and today's Adhkar progress. Replaces what is stored and re-arms;
+     * times already posted stay posted. Safe to repeat.
+     */
+    @PluginMethod
+    fun setEncouragement(call: PluginCall) {
+        val at = EncouragementScheduler.replace(context, call.data)
+        call.resolve(JSObject().put("nextAt", at ?: JSONObject.NULL))
+    }
+
+    /** A Written Adhkar reading session is open until readingUntil (0 = closed): nothing posts meanwhile. */
+    @PluginMethod
+    fun setEncouragementActivity(call: PluginCall) {
+        EncouragementScheduler.setReading(context, call.getLong("readingUntil") ?: 0L)
+        call.resolve()
+    }
+
     /** The user's own background photo: a JPEG (base64, already cropped and downscaled), or { clear: true }. */
     @PluginMethod
     fun setCustomBackground(call: PluginCall) {

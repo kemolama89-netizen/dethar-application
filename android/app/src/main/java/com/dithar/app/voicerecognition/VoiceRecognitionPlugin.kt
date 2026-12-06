@@ -6,14 +6,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.speech.RecognitionListener
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import androidx.annotation.RequiresApi
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -69,6 +73,18 @@ class VoiceRecognitionPlugin : Plugin() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingStartRunnable: Runnable? = null
     private var lastRecognizerCreateAtMs: Long = 0L
+
+    // CONTINUOUS LISTENING (Voice Tasbeeh only, Android 13+) — see ContinuousRecognition.kt.
+    // recognizerOnDevice: which kind `recognizer` is (the on-device one, or the default one).
+    // onDeviceLanguages: per requested language, the installed on-device tag to use, or null when
+    // none — checked once, then cached for the plugin's life. onDeviceFailed: the on-device service
+    // refused once (ContinuousRecognitionPolicy.disablesOnDevice), so the default recognizer is used
+    // until the app restarts. segmentedEvents/stopGraceRunnable: the running continuous session.
+    private var recognizerOnDevice = false
+    private val onDeviceLanguages = mutableMapOf<String, String?>()
+    private var onDeviceFailed = false
+    private var segmentedEvents: ContinuousSessionEvents? = null
+    private var stopGraceRunnable: Runnable? = null
 
     // BLUETOOTH MIC ROUTING — see BluetoothMicRouting.kt's own doc comment
     // for the "does this actually work" caveat: AudioManager.startBluetoothSco
@@ -246,7 +262,9 @@ class VoiceRecognitionPlugin : Plugin() {
         if (mutedStreams.isNotEmpty()) return
         // Another app playing a video or song keeps its sound: media is left alone then.
         val otherMediaPlaying = try { audioManager.isMusicActive } catch (_: Exception) { true }
-        for (stream in RecognitionSoundsPolicy.streamsToMute(otherMediaPlaying)) {
+        // Found once on this device: system sounds follow the ringer, so muting them would change it — never tried again.
+        val systemLinkedToRinger = mutePrefs.getBoolean(KEY_SYSTEM_LINKED_TO_RINGER, false)
+        for (stream in RecognitionSoundsPolicy.streamsToMute(otherMediaPlaying, systemLinkedToRinger)) {
             try {
                 if (audioManager.isStreamMute(stream)) continue // the user's own mute: not ours to undo
                 val ringerBefore = audioManager.ringerMode
@@ -254,6 +272,7 @@ class VoiceRecognitionPlugin : Plugin() {
                 if (!RecognitionSoundsPolicy.keepMute(ringerBefore, audioManager.ringerMode)) {
                     // This stream is the ringer on this device: muting it changed the ringer mode. Undo and skip.
                     audioManager.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
+                    if (stream == RecognitionSoundsPolicy.STREAM_SYSTEM) mutePrefs.edit().putBoolean(KEY_SYSTEM_LINKED_TO_RINGER, true).apply()
                     Log.d(TAG, "listening chime: stream $stream skipped (it would change the ringer mode)")
                     continue
                 }
@@ -322,6 +341,8 @@ class VoiceRecognitionPlugin : Plugin() {
     private fun doStartSession(call: PluginCall) {
         val sessionId = call.getString("sessionId")
         val language = call.getString("language") ?: DEFAULT_LANGUAGE
+        // Voice Tasbeeh asks for one continuous session; Global Voice Search never sends it.
+        val continuous = call.getBoolean("continuous") == true
         if (sessionId == null) {
             call.reject("sessionId is required")
             return
@@ -417,34 +438,51 @@ class VoiceRecognitionPlugin : Plugin() {
             }
             activeSessionId = sessionId
 
-            val elapsedSinceLastCreate = SystemClock.elapsedRealtime() - lastRecognizerCreateAtMs
-            val waitMs = if (hadPreviousRecognizer) (MIN_RESTART_INTERVAL_MS - elapsedSinceLastCreate).coerceAtLeast(0) else 0L
-
-            if (waitMs > 0) {
-                // Busy/starting guard: a still-pending scheduled start from
-                // an EARLIER call (there shouldn't be one — resetForRestart()
-                // above just cancelled it — but this stays correct even if
-                // that ordering ever changes) is superseded by this newest
-                // request; only the latest request is ever allowed to
-                // actually run, same "always the newest, discard the rest"
-                // rule the JS side already applies to its own instances.
-                Log.d(
-                    TAG,
-                    "doStartSession throttling restart sessionId=$sessionId waitMs=$waitMs " +
-                        "(previous recognizer created ${elapsedSinceLastCreate}ms ago — enforcing ${MIN_RESTART_INTERVAL_MS}ms minimum spacing to avoid ERROR_TOO_MANY_REQUESTS)",
-                )
-                val runnable = Runnable {
-                    pendingStartRunnable = null
-                    // Superseded while waiting (a newer startSession, or a
-                    // stop/abort, arrived before this fired) — a no-op.
-                    if (activeSessionId == sessionId) doCreateAndStart(sessionId, language)
-                }
-                pendingStartRunnable = runnable
-                mainHandler.postDelayed(runnable, waitMs)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && wantsOnDevice(continuous)) {
+                // CONTINUOUS LISTENING — which installed on-device language to use (checked once,
+                // then cached); none → the default recognizer, exactly as before.
+                resolveOnDeviceLanguage(sessionId, language) { tag -> scheduleStart(sessionId, language, tag, hadPreviousRecognizer || recognizer != null) }
             } else {
-                doCreateAndStart(sessionId, language)
+                scheduleStart(sessionId, language, null, hadPreviousRecognizer)
             }
             call.resolve()
+        }
+    }
+
+    // The restart-spacing throttle (see doStartSession's LIFECYCLE FIX comment), then the start
+    // itself: the on-device continuous session when [onDeviceLanguage] is known, else the default
+    // recognizer (doCreateAndStart, unchanged).
+    private fun scheduleStart(sessionId: String, language: String, onDeviceLanguage: String?, hadPreviousRecognizer: Boolean) {
+        val start = {
+            if (onDeviceLanguage != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) doCreateAndStartOnDevice(sessionId, language, onDeviceLanguage)
+            else doCreateAndStart(sessionId, language)
+        }
+        val elapsedSinceLastCreate = SystemClock.elapsedRealtime() - lastRecognizerCreateAtMs
+        val waitMs = if (hadPreviousRecognizer) (MIN_RESTART_INTERVAL_MS - elapsedSinceLastCreate).coerceAtLeast(0) else 0L
+
+        if (waitMs > 0) {
+            // Busy/starting guard: a still-pending scheduled start from
+            // an EARLIER call (there shouldn't be one — resetForRestart()
+            // above just cancelled it — but this stays correct even if
+            // that ordering ever changes) is superseded by this newest
+            // request; only the latest request is ever allowed to
+            // actually run, same "always the newest, discard the rest"
+            // rule the JS side already applies to its own instances.
+            Log.d(
+                TAG,
+                "doStartSession throttling restart sessionId=$sessionId waitMs=$waitMs " +
+                    "(previous recognizer created ${elapsedSinceLastCreate}ms ago — enforcing ${MIN_RESTART_INTERVAL_MS}ms minimum spacing to avoid ERROR_TOO_MANY_REQUESTS)",
+            )
+            val runnable = Runnable {
+                pendingStartRunnable = null
+                // Superseded while waiting (a newer startSession, or a
+                // stop/abort, arrived before this fired) — a no-op.
+                if (activeSessionId == sessionId) start()
+            }
+            pendingStartRunnable = runnable
+            mainHandler.postDelayed(runnable, waitMs)
+        } else {
+            start()
         }
     }
 
@@ -474,6 +512,9 @@ class VoiceRecognitionPlugin : Plugin() {
         // does this create a second live recognizer — `recognizer` is
         // still exactly one reference, reused rather than replaced.
         // TEMPORARY DIAGNOSTIC — see pluginInstanceId's own comment above.
+        // An on-device recognizer left from a continuous session is not reused for a default pass.
+        if (recognizerOnDevice) releaseRecognizer()
+        segmentedEvents = null
         val existingRecognizer = recognizer
         lifecycleLog("doCreateAndStart:beforeCreateOrReuse", sessionId, "reusing=${existingRecognizer != null}")
         lastRecognizerCreateAtMs = SystemClock.elapsedRealtime()
@@ -594,8 +635,239 @@ class VoiceRecognitionPlugin : Plugin() {
             lifecycleLog("stopSession:beforeStopListening", activeSessionId)
             recognizer?.stopListening()
             lifecycleLog("stopSession:afterStopListening", activeSessionId)
+            armStopGrace()
         }
         call.resolve()
+    }
+
+    // ---- CONTINUOUS LISTENING (Voice Tasbeeh, Android 13+) — see ContinuousRecognition.kt ----
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun wantsOnDevice(continuous: Boolean): Boolean {
+        if (!continuous) return false
+        val available = try { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) } catch (_: Exception) { false }
+        return ContinuousRecognitionPolicy.useOnDevice(continuous, Build.VERSION.SDK_INT, available, onDeviceFailed)
+    }
+
+    /** Calls [then] with the installed on-device tag for [language], or null (→ the default recognizer). Asked once, then cached. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun resolveOnDeviceLanguage(sessionId: String, language: String, then: (String?) -> Unit) {
+        if (onDeviceLanguages.containsKey(language)) return then(onDeviceLanguages[language])
+        val probe = onDeviceRecognizer() ?: return then(null)
+        object : Runnable, RecognitionSupportCallback {
+            private var done = false
+
+            fun begin() {
+                mainHandler.postDelayed(this, ContinuousRecognitionPolicy.SUPPORT_CHECK_TIMEOUT_MS)
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                try {
+                    probe.checkRecognitionSupport(intent, context.mainExecutor, this)
+                } catch (e: Exception) {
+                    Log.w(TAG, "continuous: support check threw (default recognizer used)", e)
+                    finish(null)
+                }
+            }
+
+            private fun finish(tag: String?) {
+                if (done) return
+                done = true
+                mainHandler.removeCallbacks(this)
+                onDeviceLanguages[language] = tag
+                Log.d(TAG, "continuous: on-device language for $language = $tag")
+                // A newer start, or a stop, arrived meanwhile: that one decides for itself.
+                if (activeSessionId == sessionId) then(tag)
+            }
+
+            override fun run() = finish(null) // no answer in time
+
+            override fun onSupportResult(recognitionSupport: RecognitionSupport) {
+                Log.d(TAG, "continuous: installed=${recognitionSupport.installedOnDeviceLanguages} pending=${recognitionSupport.pendingOnDeviceLanguages}")
+                finish(ContinuousRecognitionPolicy.pickLanguage(language, recognitionSupport.installedOnDeviceLanguages))
+            }
+
+            override fun onError(error: Int) {
+                Log.w(TAG, "continuous: support check error=$error (default recognizer used)")
+                finish(null)
+            }
+        }.begin()
+    }
+
+    /** The on-device recognizer, reusing the current one when it is already on-device; null when it can't be created. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun onDeviceRecognizer(): SpeechRecognizer? {
+        recognizer?.let { if (recognizerOnDevice) return it }
+        releaseRecognizer()
+        return try {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also {
+                recognizer = it
+                recognizerOnDevice = true
+                lastRecognizerCreateAtMs = SystemClock.elapsedRealtime() // counted by the restart spacing
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "continuous: on-device recognizer unavailable (default recognizer used)", e)
+            onDeviceFailed = true
+            null
+        }
+    }
+
+    private fun releaseRecognizer() {
+        recognizer?.let {
+            try {
+                it.cancel()
+                it.destroy()
+            } catch (e: Exception) {
+                Log.w(TAG, "releasing recognizer failed (non-fatal)", e)
+            }
+        }
+        recognizer = null
+        recognizerOnDevice = false
+    }
+
+    /** One continuous on-device session: phrase after phrase, each its own segment, until stopped. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun doCreateAndStartOnDevice(sessionId: String, language: String, onDeviceLanguage: String) {
+        lastRecognizerCreateAtMs = SystemClock.elapsedRealtime()
+        val r = onDeviceRecognizer() ?: return doCreateAndStart(sessionId, language)
+        val events = ContinuousSessionEvents()
+        segmentedEvents = events
+        var hadReadyForSpeech = false
+        var lastAliveAtMs = 0L
+        lifecycleLog("continuous:start", sessionId, "language=$onDeviceLanguage")
+
+        r.setRecognitionListener(
+            object : RecognitionListener {
+                private fun isCurrent() = activeSessionId == sessionId && segmentedEvents === events
+
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (!isCurrent() || events.ended) return
+                    hadReadyForSpeech = true
+                    lastAliveAtMs = SystemClock.elapsedRealtime()
+                    notifyListeners(EVENT_SESSION_START, sessionEvent(sessionId))
+                }
+
+                override fun onBeginningOfSpeech() {
+                    if (isCurrent() && !events.ended) notifyListeners(EVENT_SPEECH_START, sessionEvent(sessionId))
+                }
+
+                override fun onEndOfSpeech() {
+                    if (isCurrent() && !events.ended) notifyListeners(EVENT_SPEECH_END, sessionEvent(sessionId))
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    if (isCurrent()) emit(sessionId, events.partial(bestTranscript(partialResults)))
+                }
+
+                override fun onSegmentResults(segmentResults: Bundle) {
+                    if (isCurrent()) emit(sessionId, events.segmentResult(bestTranscript(segmentResults)))
+                }
+
+                override fun onResults(results: Bundle?) {
+                    if (isCurrent()) emit(sessionId, events.results(bestTranscript(results)))
+                }
+
+                override fun onEndOfSegmentedSession() {
+                    if (isCurrent()) emit(sessionId, events.endOfSession())
+                }
+
+                override fun onError(error: Int) {
+                    if (!isCurrent() || events.ended) return
+                    Log.e(TAG, "continuous: onError sessionId=$sessionId rawCode=$error rawName=${describeErrorCode(error)} hadReadyForSpeech=$hadReadyForSpeech")
+                    if (ContinuousRecognitionPolicy.disablesOnDevice(error, hadReadyForSpeech)) onDeviceFailed = true
+                    if (ContinuousRecognitionPolicy.switchesSilently(error, hadReadyForSpeech)) {
+                        // Nothing reached Voice Tasbeeh yet: the default recognizer takes over this same session.
+                        events.abandon()
+                        switchToDefault(sessionId, language)
+                        return
+                    }
+                    emit(sessionId, events.error(error))
+                }
+
+                // Keep-alive while the microphone delivers audio — ContinuousRecognitionPolicy.ALIVE_INTERVAL_MS.
+                override fun onRmsChanged(rmsdB: Float) {
+                    if (!isCurrent() || events.ended) return
+                    val now = SystemClock.elapsedRealtime()
+                    if (!ContinuousRecognitionPolicy.sendsAlive(now, lastAliveAtMs)) return
+                    lastAliveAtMs = now
+                    notifyListeners(EVENT_ALIVE, sessionEvent(sessionId))
+                }
+
+                override fun onBufferReceived(buffer: ByteArray?) {}
+
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            },
+        )
+
+        val intent =
+            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, onDeviceLanguage)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                // One session, many phrases: segmented until it has lasted SESSION_LENGTH_MS (or is stopped).
+                putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, ContinuousRecognitionPolicy.SESSION_LENGTH_MS)
+            }
+        try {
+            r.startListening(intent)
+        } catch (e: Exception) {
+            Log.w(TAG, "continuous: startListening threw (default recognizer used)", e)
+            onDeviceFailed = true
+            events.abandon()
+            switchToDefault(sessionId, language)
+        }
+    }
+
+    /** The default recognizer takes over [sessionId], after the usual restart spacing. */
+    private fun switchToDefault(sessionId: String, language: String) {
+        segmentedEvents = null
+        pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        val runnable = Runnable {
+            pendingStartRunnable = null
+            if (activeSessionId == sessionId) doCreateAndStart(sessionId, language)
+        }
+        pendingStartRunnable = runnable
+        mainHandler.postDelayed(runnable, MIN_RESTART_INTERVAL_MS)
+    }
+
+    private fun emit(sessionId: String, events: List<RecognitionEvent>) {
+        for (event in events) {
+            when (event) {
+                is RecognitionEvent.Result -> notifyListeners(EVENT_RESULT, resultEvent(sessionId, event.text, event.isFinal, event.segment))
+                is RecognitionEvent.Error -> notifyListeners(
+                    EVENT_ERROR,
+                    errorEvent(sessionId, mapErrorCode(event.code), message = "android:${event.code}:${describeErrorCode(event.code)} continuous=true"),
+                )
+                RecognitionEvent.End -> {
+                    cancelStopGrace()
+                    notifyListeners(EVENT_SESSION_END, sessionEvent(sessionId))
+                }
+            }
+        }
+    }
+
+    /** A stopped continuous session that doesn't end by itself within STOP_GRACE_MS is cut, so a target switch never waits. */
+    private fun armStopGrace() {
+        val sessionId = activeSessionId ?: return
+        val events = segmentedEvents ?: return
+        if (events.ended) return
+        cancelStopGrace()
+        val runnable = Runnable {
+            stopGraceRunnable = null
+            if (activeSessionId == sessionId && segmentedEvents === events && !events.ended) {
+                Log.d(TAG, "continuous: stop grace elapsed sessionId=$sessionId — ending it")
+                try { recognizer?.cancel() } catch (_: Exception) {}
+                emit(sessionId, events.endOfSession())
+            }
+        }
+        stopGraceRunnable = runnable
+        mainHandler.postDelayed(runnable, ContinuousRecognitionPolicy.STOP_GRACE_MS)
+    }
+
+    private fun cancelStopGrace() {
+        stopGraceRunnable?.let { mainHandler.removeCallbacks(it) }
+        stopGraceRunnable = null
     }
 
     @PluginMethod
@@ -629,6 +901,7 @@ class VoiceRecognitionPlugin : Plugin() {
         // start nothing asked for anymore.
         pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingStartRunnable = null
+        cancelStopGrace()
         // TEMPORARY DIAGNOSTIC — see pluginInstanceId's own comment above.
         lifecycleLog("resetForRestart:entry", activeSessionId)
         // Invalidated so any callback already queued on this thread from
@@ -645,6 +918,8 @@ class VoiceRecognitionPlugin : Plugin() {
     private fun hardTeardownRecognizer() {
         pendingStartRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingStartRunnable = null
+        cancelStopGrace()
+        segmentedEvents = null
         stopBluetoothScoIfRequested()
         unmuteListeningChimeIfMuted()
         val hadRecognizer = recognizer != null
@@ -662,6 +937,7 @@ class VoiceRecognitionPlugin : Plugin() {
             recognizer?.destroy()
         }
         recognizer = null
+        recognizerOnDevice = false
         if (hadRecognizer) lifecycleLog("hardTeardownRecognizer:afterDestroy", null)
     }
 
@@ -684,11 +960,13 @@ class VoiceRecognitionPlugin : Plugin() {
 
     private fun sessionEvent(sessionId: String): JSObject = JSObject().apply { put("sessionId", sessionId) }
 
-    private fun resultEvent(sessionId: String, text: String, isFinal: Boolean): JSObject =
+    private fun resultEvent(sessionId: String, text: String, isFinal: Boolean, segment: Int? = null): JSObject =
         JSObject().apply {
             put("sessionId", sessionId)
             put("text", text)
             put("isFinal", isFinal)
+            // Continuous sessions only: which phrase of the session this is (the default recognizer sends none).
+            if (segment != null) put("segment", segment)
         }
 
     private fun errorEvent(sessionId: String, code: String, message: String? = null): JSObject =
@@ -736,45 +1014,16 @@ class VoiceRecognitionPlugin : Plugin() {
         return matches?.firstOrNull() ?: ""
     }
 
-    // Mirrors the Web Speech API's own SpeechRecognitionErrorEvent.error
-    // vocabulary (see useVoiceTasbeeh.ts's onerror handler) so the exact
-    // same status-mapping logic already validated for the browser path
-    // applies unchanged to native errors — no new status branches needed.
-    private fun mapErrorCode(error: Int): String =
-        when (error) {
-            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "not-allowed"
-            SpeechRecognizer.ERROR_AUDIO -> "audio-capture"
-            SpeechRecognizer.ERROR_NO_MATCH -> "no-speech"
-            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "no-speech"
-            SpeechRecognizer.ERROR_NETWORK -> "network"
-            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "network"
-            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "service-not-allowed"
-            SpeechRecognizer.ERROR_SERVER -> "service-not-allowed"
-            // LIFECYCLE FIX — added 2026-09-19. ERROR_TOO_MANY_REQUESTS
-            // (int literal: added API 30, same reasoning as
-            // describeErrorCode's own literals above) is the SAME "you're
-            // calling this too fast/too often, back off" signal
-            // ERROR_RECOGNIZER_BUSY already gets mapped to above — this is
-            // the CONFIRMED root cause from real-device logcat (three
-            // sessions starting within milliseconds of each other). Mapped
-            // the same way for the same reason: useVoiceTasbeeh.ts's
-            // "service-not-allowed" branch stops outright with no restart,
-            // rather than the generic "error" bucket's restart-up-to-3
-            // behavior — retrying immediately is exactly the behavior that
-            // caused this in the first place, so it must not auto-retry at
-            // all. The doStartSession/doCreateAndStart throttle above is
-            // the actual fix (prevents this from recurring); this mapping
-            // is the safety net for if it ever still does.
-            10 -> "service-not-allowed"
-            SpeechRecognizer.ERROR_CLIENT -> "error"
-            else -> "error"
-        }
+    // The Web Speech API's error vocabulary — see RecognitionErrors.kt (busy, server and
+    // too-many-requests are "busy": retried after a pause, never reported as a permission denial).
+    private fun mapErrorCode(error: Int): String = RecognitionErrors.toWebSpeechCode(error)
 
     companion object {
         // TEMPORARY DIAGNOSTIC tag — `adb logcat -s DitharVoiceRecog`.
         private const val TAG = "DitharVoiceRecog"
         private const val MUTE_PREFS = "dithar_voice_tasbeeh"
         private const val KEY_MUTED_STREAMS = "muted_streams"
+        private const val KEY_SYSTEM_LINKED_TO_RINGER = "system_linked_to_ringer"
         // LIFECYCLE FIX — see doStartSession's own comment above. The
         // minimum time that must elapse between two
         // createSpeechRecognizer()+startListening() calls. Confirmed
@@ -791,6 +1040,7 @@ class VoiceRecognitionPlugin : Plugin() {
         private const val EVENT_RESULT = "result"
         private const val EVENT_ERROR = "error"
         private const val EVENT_SESSION_END = "sessionEnd"
+        private const val EVENT_ALIVE = "alive"
     }
 }
 

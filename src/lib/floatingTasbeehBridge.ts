@@ -14,6 +14,13 @@ export interface FloatingTasbeehPendingEvent {
   timeZone: string;
 }
 
+export interface FloatingBackgroundState {
+  id: string;
+  /** Only for "photo": the copied picture inside the app's files, and its version. */
+  photoPath?: string;
+  photoVersion?: number;
+}
+
 export interface FloatingTasbeehPlugin {
   isSupported(): Promise<{ supported: boolean }>;
   isOverlayPermissionGranted(): Promise<{ granted: boolean }>;
@@ -42,6 +49,14 @@ export interface FloatingTasbeehPlugin {
   // `target` is the user's own target for that dhikr (0 = none, the
   // optional default), so the floating counter can show «33 من 100».
   setDhikrList(options: { items: { id: number; label: string; readyDurationMs: number; target: number }[] }): Promise<void>;
+  // The «السبحة» tab: show the floating counter full screen, reusing a running instance.
+  // `shown: false` without the overlay permission — the app then opens its in-app counter.
+  activate(): Promise<{ shown: boolean }>;
+  // The full-screen counter's background (see floatingBackgrounds.ts / FloatingBackgrounds.kt).
+  getBackground(): Promise<FloatingBackgroundState>;
+  setBackground(options: { id: string }): Promise<FloatingBackgroundState>;
+  // The system photo picker; resolves with `cancelled: true` and the unchanged choice if dismissed.
+  pickBackgroundPhoto(): Promise<FloatingBackgroundState & { cancelled?: boolean }>;
   getPendingEvents(): Promise<{ events: FloatingTasbeehPendingEvent[] }>;
   confirmPendingEventsDrained(options: { count: number }): Promise<void>;
   // Fired from native the instant a floating tap is accepted (see

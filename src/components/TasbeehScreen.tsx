@@ -1,224 +1,86 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
-import { Mic, MicOff, Volume2, VolumeX } from "lucide-react";
+// The in-app Tasbeeh counter (2026-12-04). The floating counter is DITHAR's primary
+// Tasbeeh; this is its equivalent inside the app, wherever the floating one can't
+// run (web, iOS, the overlay permission refused, «فوق التطبيقات» turned off) and
+// whenever Voice Tasbeeh listens (listening needs the app in the foreground).
+//
+// It replicates the native counter (android/.../floatingtasbeeh/FullScreenCounterView.kt):
+// the look's deep veil (or the chosen background) inside a thin gold frame; the hint
+// «المس أي مكان للتسبيح»; the dhikr in Amiri, its count in gold, the 140 px hairline and
+// «33 من 100»; a tap anywhere above the controls counts once; the number dims and comes
+// back over the dhikr's own pacing time, during which a tap is ignored. The three
+// controls are الأذكار · الصوت · إغلاق — تصغير has no meaning inside the app, so its place
+// holds Voice Tasbeeh.
+//
+// Everything that counts is unchanged from the screen it replaces: the same counter
+// store, Statistics log, selection sync with the floating counter, per-dhikr pacing,
+// targets and their one-time celebration, haptics, and the Voice Tasbeeh path.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../theme/LanguageContext";
+import { useLook } from "../theme/LookContext";
+import type { LookId } from "../theme/looks";
 import { DeviceFrame } from "./DeviceFrame";
-import { AppShell } from "./AppShell";
-import { TopBar } from "./TopBar";
-import { BottomNav } from "./BottomNav";
-import { navLabels } from "../data/content";
-import { dhikrItems, sourceAr, tasbeehLabels } from "../data/tasbeeh";
+import { dhikrItems, tasbeehLabels } from "../data/tasbeeh";
+import { tasbeehSurfaceLabels } from "../data/tasbeehSurfaceLabels";
 import { recordTasbeehRepetitions } from "../lib/stats";
-import { loadTasbeehCounters, saveTasbeehCounters, subscribeTasbeehCounters } from "../lib/tasbeehCounters";
-import {
-  loadSelectedDhikrId,
-  saveSelectedDhikrId,
-  loadTasbeehTargets,
-  saveTasbeehTargets,
-  loadCelebratedTargets,
-  saveCelebratedTargets,
-} from "../lib/tasbeehSelection";
+import { loadTasbeehCounters, subscribeTasbeehCounters } from "../lib/tasbeehCounters";
+import { loadSelectedDhikrId, saveSelectedDhikrId, loadTasbeehTargets, loadCelebratedTargets, saveCelebratedTargets } from "../lib/tasbeehSelection";
 import { commitManualTasbeehRepetition, applyVoiceTasbeehCountIncrement } from "../lib/tasbeehCommit";
 import { computeTasbeehReadyDurationMs } from "../lib/tasbeehTiming";
 import { usePrefersReducedMotion } from "../lib/motion";
 import { useVoiceTasbeeh } from "../lib/useVoiceTasbeeh";
-import { loadRecognitionSoundsEnabled, saveRecognitionSoundsEnabled } from "../lib/voiceTasbeehSounds";
 import { useBackDismiss } from "../lib/backOverlays";
 import { FloatingTasbeeh, isFloatingTasbeehAvailable } from "../lib/floatingTasbeehBridge";
-import {
-  pushFloatingDhikrList,
-  pushFloatingSelectedDhikr,
-  readFloatingSelectedDhikr,
-  subscribeFloatingSelectedDhikr,
-} from "../lib/floatingTasbeehSync";
+import { pushFloatingSelectedDhikr, readFloatingSelectedDhikr, subscribeFloatingSelectedDhikr } from "../lib/floatingTasbeehSync";
+import { counterBackgroundCss, useCounterBackground } from "../lib/floatingBackgrounds";
+import { loadFloatingPreferred } from "../lib/tasbeehLaunch";
+import { CounterIcon, Hairline, MicIcon, VeilControl } from "./TasbeehCounterParts";
+import { counterPalette, dhikrFontPx, rgba } from "../lib/counterStyle";
 
 interface TasbeehScreenProps {
-  onNavigateHome: () => void;
-  onNavigateToWritten: () => void;
-  onNavigateToSettings: () => void;
-  onNavigateToAudio: () => void;
+  /** إغلاق, and the system Back: back to wherever the user came from. */
+  onClose: () => void;
+  /** The Adhkar sheet's «الإعدادات»: Settings → السبحة. */
+  onOpenSettings: () => void;
+  /** Settings → السبحة → «التسبيح الصوتي» is on: start listening at once (the user chose it). */
+  autoListen?: boolean;
 }
 
-interface Bubble {
-  id: number;
-  text: string;
-  drift: number;
-  rotate: number;
-  size: number;
-}
-
-type ConfettiShape = "bar" | "spark" | "petal";
-
-interface ConfettiPiece {
-  id: number;
-  ux: number;
-  uy: number;
-  cx: number;
-  cy: number;
-  rot: number;
-  gold: boolean;
-  shape: ConfettiShape;
-}
-
-const MAX_VISIBLE_BUBBLES = 8;
-const BUBBLE_LIFETIME_MS = 4800; // must match the CSS animation duration below
-
-// Calm-counting pacing ring geometry — a viewBox-relative circle (r=47 of
-// a 0-100 viewBox) so the ring scales fluidly with the main circle's own
-// responsive clamp() size without any JS measurement.
-const TASBEEH_RING_RADIUS = 47;
-const TASBEEH_RING_CIRCUMFERENCE = 2 * Math.PI * TASBEEH_RING_RADIUS;
-
-const CONFETTI_COUNT = 28;
-const CONFETTI_LIFETIME_MS = 2300; // must match the CSS animation duration below
-
-// Vite statically replaces `import.meta.env.DEV` with a literal
-// true/false and dead-code-eliminates the losing branch at build time, so
-// none of the diagnostic logging below — or its console output — exists
-// in the production bundle. It is purely a development aid for debugging
-// real-device behavior; there is no visible UI change of any kind.
 const isDevBuild = import.meta.env.DEV;
 
-// One subtle pulse per successful tap in production. 20ms turned out to be
-// inconsistent on the physical test device (borderline-short requests were
-// not reliably felt); tuned up into the 25–30ms range typical Android
-// vibration motors render more reliably, while staying a short/subtle
-// pulse rather than a strong buzz.
+// Haptics — unchanged from the screen this replaces: one short tick per accepted count,
+// with a haptic-only guard so a burst never stacks vibrations. Never gates the count.
 const TAP_VIBRATION_MS = 28;
-
-// Haptic-ONLY pacing guard. Root cause of the reported "inconsistent
-// between consecutive taps": per the Vibration API spec, calling
-// navigator.vibrate() again CANCELS whatever pulse is currently running
-// and starts the new one immediately — so on fast repeated taps, each new
-// request was stomping the previous pulse before the motor had physically
-// finished (or even really started) it, which reads as random/inconsistent
-// strength. This throttles how often a vibrate() call is actually ISSUED —
-// it never touches handleTap's count/bubble/target logic below, which run
-// unconditionally on every tap no matter what this guard decides. A tap
-// that arrives too soon after the last actual vibration simply has no
-// haptic that time; the counter still increments normally.
 const HAPTIC_MIN_INTERVAL_MS = 80;
 let lastHapticAt = -Infinity;
-
-// Very short, subtle confirmation buzz for a successful tap. Called
-// synchronously from the button's onClick (see handleTap) — i.e. directly
-// inside the same user-gesture call stack that increments the counter, not
-// from a timeout/effect/animation/state-change callback — which is what
-// real "user activation" for the Vibration API requires.
-//
-// KNOWN PLATFORM LIMITATION: iOS/iPadOS Safari — and every other browser
-// on iOS, since Apple requires them all to use WebKit, Chrome/Firefox for
-// iOS included — has never implemented the Vibration API at all. If this
-// is tested on an iPhone/iPad, `"vibrate" in navigator` itself is false
-// and no vibration can occur no matter what this function does; that is
-// Apple's own platform limitation, not a bug in this code. Android
-// Chrome/Firefox/Samsung Internet do implement it.
 function triggerTapHaptic() {
   const now = Date.now();
-  if (now - lastHapticAt < HAPTIC_MIN_INTERVAL_MS) {
-    if (isDevBuild) {
-      console.log("[dithar:haptic] tap — skipped by haptic-only pacing guard", {
-        msSinceLastHaptic: now - lastHapticAt,
-      });
-    }
-    return;
-  }
-
-  const hasVibrateProp = "vibrate" in navigator;
-  const vibrateIsFunction = typeof navigator.vibrate === "function";
-  const diagnostics = isDevBuild
-    ? {
-        vibrateInNavigator: hasVibrateProp,
-        vibrateIsFunction,
-        isSecureContext: typeof window !== "undefined" ? window.isSecureContext : undefined,
-        maxTouchPoints: navigator.maxTouchPoints,
-        userAgent: navigator.userAgent,
-        platform: navigator.platform,
-        durationMs: TAP_VIBRATION_MS,
-      }
-    : null;
-
+  if (now - lastHapticAt < HAPTIC_MIN_INTERVAL_MS) return;
   try {
-    if (hasVibrateProp && vibrateIsFunction) {
+    if ("vibrate" in navigator && typeof navigator.vibrate === "function") {
       lastHapticAt = now;
-      const vibrateReturned = navigator.vibrate(TAP_VIBRATION_MS);
-      if (isDevBuild) {
-        console.log("[dithar:haptic] tap", { ...diagnostics, vibrateReturned });
-      }
-    } else if (isDevBuild) {
-      console.log("[dithar:haptic] tap — Vibration API not available on this device/browser", diagnostics);
+      navigator.vibrate(TAP_VIBRATION_MS);
     }
   } catch (error) {
-    if (isDevBuild) {
-      console.log("[dithar:haptic] tap — navigator.vibrate threw", { ...diagnostics, error });
-    }
-    // Vibration is a nice-to-have only — counting must never depend on it.
+    if (isDevBuild) console.log("[dithar:haptic] navigator.vibrate threw", error);
   }
 }
 
-// Graduated Dhikr font size inside the main circle. This library's items
-// range from ~11 to ~161 characters (verified against
-// src/data/tasbeeh-library.json) — a single fixed size either wastes
-// space on short items or overflows on long ones, so the size steps down
-// as length grows. Ordinary responsive typography, not a fit "hack". The
-// longest tier is a touch tighter than before to leave headroom now that
-// the circle itself is moderately smaller.
-function dhikrTextClass(length: number) {
-  if (length > 110) return "text-[10px] font-bold leading-[1.45]";
-  if (length > 70) return "text-[12px] font-bold leading-[1.5]";
-  if (length > 45) return "text-[14px] font-bold leading-[1.5]";
-  return "text-[18px] font-bold leading-[1.5]";
-}
-
-// Same idea for the much smaller floating bubbles — text must stay small
-// enough that even the library's longest item (161 chars) never forces
-// the bubble to grow; the bubble's own line-clamp (in the JSX) truncates
-// gracefully rather than ever stretching the circle out of shape.
-function bubbleTextClass(length: number) {
-  if (length > 90) return "text-[8px] leading-[1.15]";
-  if (length > 45) return "text-[9px] leading-[1.2]";
-  return "text-[10px] leading-[1.25]";
-}
-
-// Whether an id (e.g. one read back from storage) is still in the dhikr library.
 const isKnownDhikrId = (id: number) => dhikrItems.some((d) => d.id === id);
+const parseTarget = (input: string | undefined) => (input && /^[1-9]\d*$/.test(input) ? Number(input) : null);
 
-// Independent screen — its own DeviceFrame/AppShell instance, reusing
-// existing theme tokens/TopBar/BottomNav unmodified, same as before. All
-// Dhikr text/virtue/source below comes verbatim from
-// src/data/tasbeeh-library.json (an untouched copy of the supplied
-// asset) — nothing here invents, edits, or "corrects" any of it.
-//
-// Per-dhikr state: `counts`/`targets` are keyed by dhikr id, so switching
-// the selected dhikr never touches another item's count or target, and
-// Reset only zeroes the currently selected one. Still plain local
-// component state (a couple of Records), not a new global store — `counts`
-// is just seeded from, and written back to, localStorage on every change
-// (see src/lib/tasbeehCounters.ts) so it survives this component
-// unmounting on navigation. `selectedId` and `targetInputs` are likewise
-// seeded from / written back to localStorage (see
-// src/lib/tasbeehSelection.ts) so the screen reopens on the dhikr and
-// targets the user last had, and `celebratedFor` (which target each dhikr
-// has already celebrated) is kept the same way so navigating away and back
-// can't replay a celebration.
-export function TasbeehScreen({ onNavigateHome, onNavigateToWritten, onNavigateToSettings, onNavigateToAudio }: TasbeehScreenProps) {
+export function TasbeehScreen({ onClose, onOpenSettings, autoListen = false }: TasbeehScreenProps) {
   const { language } = useLanguage();
+  const { look } = useLook();
   const t = tasbeehLabels[language];
-  const nav = navLabels[language];
+  const s = tasbeehSurfaceLabels[language];
+  const palette = counterPalette(look);
+  const background = useCounterBackground();
 
+  // ---- Selection (synced both ways with the floating counter; inert on web/iOS) ----
   const [selectedId, setSelectedId] = useState<number>(() => loadSelectedDhikrId(isKnownDhikrId) ?? dhikrItems[0]?.id ?? 1);
-  // Persist whatever ends up selected — a user pick, or a pick adopted from
-  // the Floating Tasbeeh bubble below — so a restart reopens on it.
   useEffect(() => {
     saveSelectedDhikrId(selectedId);
   }, [selectedId]);
-
-  // Selected-dhikr sync with the Floating Tasbeeh bubble (see
-  // floatingTasbeehSync.ts). Native holds the source of truth, so on mount
-  // this screen adopts whatever the bubble is currently counting — unless
-  // the user already picked something here before that async read landed —
-  // and afterwards follows a floating-menu pick live. The reverse
-  // direction is selectDhikr below. All of it is inert on web/iOS.
   const userPickedRef = useRef(false);
   useEffect(() => {
     let cancelled = false;
@@ -236,806 +98,330 @@ export function TasbeehScreen({ onNavigateHome, onNavigateToWritten, onNavigateT
     setSelectedId(id);
     pushFloatingSelectedDhikr(id);
   }
-  // Lazily seeded from localStorage on mount (see src/lib/tasbeehCounters.ts)
-  // — the lazy-initializer form runs loadTasbeehCounters() exactly once,
-  // the moment this component mounts, so switching Tasbeeh Dhikr, leaving
-  // and returning to this screen, or any other navigation that unmounts
-  // and remounts it always picks the persisted counts back up rather than
-  // starting over at {}.
+
+  // ---- Counts: the shared counter store, followed live (a floating tap, a Settings reset) ----
   const [counts, setCounts] = useState<Record<number, number>>(() => loadTasbeehCounters());
-
-  // Live sync for a counters change from a source OTHER than this
-  // component's own handlers below — specifically, a Floating Tasbeeh tap,
-  // reconciled (via floatingTasbeehSync.ts) the instant native reports it,
-  // which calls saveTasbeehCounters exactly like every handler in this file
-  // already does. Event-driven (subscribeTasbeehCounters fires synchronously
-  // from inside saveTasbeehCounters itself), never polled. This component's
-  // OWN writes below also pass back through here with the SAME object
-  // reference they already just set, so React's own bail-out on an
-  // identical value makes this a harmless no-op for its own actions.
   useEffect(() => subscribeTasbeehCounters(setCounts), []);
+  // The latest counts, for the voice path: a voice result can land before React re-renders,
+  // and it must build on the newest value (never on a stale render, never inside an updater).
+  const latestCountsRef = useRef(counts);
+  useLayoutEffect(() => {
+    latestCountsRef.current = counts;
+  }, [counts]);
 
-  const [targetInputs, setTargetInputs] = useState<Record<number, string>>(() => loadTasbeehTargets(isKnownDhikrId));
-  const [bubbles, setBubbles] = useState<Bubble[]>([]);
-  const bubbleIdRef = useRef(0);
-  const [confetti, setConfetti] = useState<ConfettiPiece[]>([]);
-  const confettiIdRef = useRef(0);
-  // Per-dhikr: the target value (if any) that celebration has already fired
-  // for, so it triggers exactly once per target reach — not on every tap
-  // past it — and can fire again after Reset or after the target changes.
+  // Targets are edited in Settings → السبحة; read here once per visit.
+  const [targetInputs] = useState<Record<number, string>>(() => loadTasbeehTargets(isKnownDhikrId));
   const [celebratedFor, setCelebratedFor] = useState<Record<number, number>>(() => loadCelebratedTargets(isKnownDhikrId));
   useEffect(() => {
     saveCelebratedTargets(celebratedFor);
   }, [celebratedFor]);
 
-  // "Reset All" confirmation — mirrors SettingsScreen's own
-  // `confirmingReset` pattern for its (equally destructive, equally
-  // irreversible) "delete Statistics history" action: a single accidental
-  // tap must never itself erase anything, so the button only ever opens
-  // this dialog, and the actual reset happens exclusively from its
-  // confirm button below.
-  const [confirmingResetAll, setConfirmingResetAll] = useState(false);
-  // System Back cancels the confirmation, like the backdrop (see lib/backOverlays.ts).
-  useBackDismiss(confirmingResetAll, () => setConfirmingResetAll(false));
-
-  // Voice Tasbeeh — OFF by default (spec requirement), session-only (not
-  // persisted): re-enabling it on every visit rather than remembering a
-  // prior "on" state avoids ever silently re-requesting the microphone on
-  // page load without a fresh, explicit user action.
-  const [voiceEnabled, setVoiceEnabled] = useState(false);
-  const [recognitionSounds, setRecognitionSoundsState] = useState(loadRecognitionSoundsEnabled);
-  const setRecognitionSounds = (update: (on: boolean) => boolean) => {
-    const next = update(recognitionSounds);
-    setRecognitionSoundsState(next);
-    saveRecognitionSoundsEnabled(next);
-  };
-
   const selected = dhikrItems.find((d) => d.id === selectedId) ?? dhikrItems[0];
   const count = counts[selectedId] ?? 0;
-  const targetInput = targetInputs[selectedId] ?? "";
-  const targetNum = /^[1-9]\d*$/.test(targetInput) ? Number(targetInput) : null;
+  const targetNum = parseTarget(targetInputs[selectedId]);
   const justReached = targetNum !== null && count === targetNum;
 
-  // The currently selected Dhikr (same selector manual Tasbeeh already
-  // uses) IS the Voice Tasbeeh target — reusing it rather than a second,
-  // separate picker for voice mode. Switching it while voice is enabled
-  // never restarts recognition (see useVoiceTasbeeh/VoiceTasbeehMatcher);
-  // only the matching engine's target-specific progress resets.
-  // `onIdleTimeout` is the 60s watchdog's callback — it must genuinely
-  // flip this screen's own toggle off, not just an internal status, so
-  // reactivation is always a fresh, deliberate action.
-  const { status: voiceStatus, justMatched: voiceJustMatched } = useVoiceTasbeeh({
+  // ---- Pacing: per dhikr, computed (tasbeehTiming.ts), mandatory, silent ----
+  const reducedMotion = usePrefersReducedMotion();
+  const readyDurationMs = useMemo(() => computeTasbeehReadyDurationMs(selected?.dhikr_ar ?? ""), [selected?.dhikr_ar]);
+  const pacingUntilRef = useRef(0);
+  const countRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    pacingUntilRef.current = 0; // a newly chosen dhikr is ready at once
+  }, [selectedId]);
+  function startPacing() {
+    pacingUntilRef.current = performance.now() + readyDurationMs;
+    // The number dims to half and returns over the pacing time — the native counter's only motion.
+    if (!reducedMotion) countRef.current?.animate?.([{ opacity: 0.5 }, { opacity: 1 }], { duration: readyDurationMs, easing: "linear" });
+  }
+
+  // The one-time celebration per target reach: the quiet «تم الوصول للهدف» line and a haptic.
+  function celebrateIfReached(id: number, nextCount: number, target: number | null) {
+    if (target !== null && nextCount >= target && celebratedFor[id] !== target) {
+      setCelebratedFor((prev) => ({ ...prev, [id]: target }));
+      triggerTapHaptic();
+    }
+  }
+
+  // ---- The Adhkar sheet ----
+  const [sheetOpen, setSheetOpen] = useState(false);
+  useBackDismiss(sheetOpen, () => setSheetOpen(false));
+
+  function handleTap() {
+    if (sheetOpen) {
+      setSheetOpen(false); // a touch with the list open only closes it — never counts
+      return;
+    }
+    if (performance.now() < pacingUntilRef.current) return; // during pacing: nothing at all
+    // Persists synchronously: by the time this returns the counter store and Statistics have it.
+    const updated = commitManualTasbeehRepetition(counts, selectedId);
+    latestCountsRef.current = updated;
+    setCounts(updated);
+    triggerTapHaptic();
+    celebrateIfReached(selectedId, updated[selectedId] ?? 0, targetNum);
+    startPacing();
+  }
+
+  // ---- Voice Tasbeeh: its own increment path, credited to the dhikr actually matched ----
+  const [voiceEnabled, setVoiceEnabled] = useState(autoListen);
+  function applyVoiceRepetitions(times: number, matchedTargetPhrase: string) {
+    if (times <= 0) return;
+    const credited = dhikrItems.find((d) => d.dhikr_ar === matchedTargetPhrase);
+    if (!credited) return;
+    const updated = applyVoiceTasbeehCountIncrement(latestCountsRef.current, credited.id, times);
+    latestCountsRef.current = updated;
+    setCounts(updated);
+    celebrateIfReached(credited.id, updated[credited.id] ?? 0, parseTarget(targetInputs[credited.id]));
+    recordTasbeehRepetitions(credited.id, times);
+  }
+  const { status: voiceStatus } = useVoiceTasbeeh({
     enabled: voiceEnabled,
     targetPhrase: selected?.dhikr_ar ?? "",
     onMatch: applyVoiceRepetitions,
     onIdleTimeout: () => setVoiceEnabled(false),
   });
-  // Distinct from `voiceEnabled` (the raw toggle/user intent): whether
-  // Voice Tasbeeh is MEANINGFULLY on right now, so the toggle's own
-  // "active" styling/icon never lies by staying lit up gold while a fatal
-  // status (denied/no-mic/unsupported/error) means nothing is listening.
   const voiceActive = voiceEnabled && (voiceStatus === "requesting" || voiceStatus === "listening");
 
-  // Calm-counting pacing ring — a SEPARATE, word-count-based timing model
-  // from the Written Adhkar reader's (see src/lib/tasbeehTiming.ts). "ready"
-  // means the next tap is accepted; "pacing" means a successful count was
-  // just registered and the ring is running — any tap while pacing is
-  // silently ignored (no count, no haptic, no Statistics record). This gate
-  // is mandatory and has no user-facing bypass/disable control by design.
-  const reducedMotion = usePrefersReducedMotion();
-  const readyDurationMs = useMemo(() => computeTasbeehReadyDurationMs(selected?.dhikr_ar ?? ""), [selected?.dhikr_ar]);
-  const [pacingPhase, setPacingPhase] = useState<"ready" | "pacing">("ready");
-  // 0..1 — recomputed every animation frame from real elapsed time (see the
-  // effect below), never from a CSS transition: a CSS-eased sweep would
-  // visually reach "looks full" well before the real duration elapses,
-  // exactly the mismatch already fixed the same way in the Written Adhkar
-  // reader's RepetitionRing. This is the one authoritative timing source.
-  const [pacingFraction, setPacingFraction] = useState(0);
-
-  // Switching Dhikr always presents a fresh, immediately-ready circle —
-  // pacing is per-current-interaction, never carried over from a
-  // different Dhikr's in-progress ring.
+  // ---- Android without the overlay permission: one quiet line offering it ----
+  const [needsOverlay, setNeedsOverlay] = useState(false);
   useEffect(() => {
-    setPacingPhase("ready");
-    setPacingFraction(0);
-  }, [selectedId]);
-
-  // Arms the pacing timer/ring ONLY while "pacing" — i.e. only right after
-  // a successful count — never on mount, never independently of a count.
-  useEffect(() => {
-    if (pacingPhase !== "pacing") return;
-
-    if (reducedMotion) {
-      const timer = window.setTimeout(() => setPacingPhase("ready"), readyDurationMs);
-      return () => window.clearTimeout(timer);
-    }
-
-    let frame = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const fraction = Math.min(1, (now - start) / readyDurationMs);
-      setPacingFraction(fraction);
-      if (fraction >= 1) {
-        setPacingPhase("ready");
-        return;
-      }
-      frame = requestAnimationFrame(tick);
+    if (!isFloatingTasbeehAvailable() || !loadFloatingPreferred()) return;
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => FloatingTasbeeh.isOverlayPermissionGranted())
+      .then(({ granted }) => {
+        if (!cancelled) setNeedsOverlay(!granted);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [pacingPhase, readyDurationMs, reducedMotion]);
-
-  if (!selected) {
-    // Defensive only — dhikrItems is always populated from the supplied
-    // library; this can't happen in practice.
-    return null;
-  }
-
-  function spawnCelebration() {
-    const pieces: ConfettiPiece[] = Array.from({ length: CONFETTI_COUNT }, () => {
-      // Upward-biased but full spread — up, diagonal, and sideways — around
-      // the circle, framing it rather than covering the whole screen.
-      // Particles START right at the glass circle's own edge (--ux/--uy is
-      // a unit vector combined in CSS with --tasbeeh-circle-radius, which
-      // mirrors the button's own responsive clamp() size) and travel OUT
-      // to (cx, cy) — comfortably beyond that edge at every viewport width
-      // — so the burst always reads as framing the sphere from outside it,
-      // never as hidden behind it.
-      const angleDeg = -90 + (Math.random() * 200 - 100);
-      const dist = 100 + Math.random() * 90;
-      const rad = (angleDeg * Math.PI) / 180;
-      const ux = Math.cos(rad);
-      const uy = Math.sin(rad);
-      const shapeRoll = Math.random();
-      const shape: ConfettiShape = shapeRoll > 0.65 ? "petal" : shapeRoll > 0.4 ? "spark" : "bar";
-      return {
-        id: confettiIdRef.current++,
-        ux,
-        uy,
-        cx: Math.round(ux * dist),
-        cy: Math.round(uy * dist),
-        rot: Math.round(Math.random() * 240 - 120),
-        gold: Math.random() > 0.4,
-        shape,
-      };
-    });
-    setConfetti((prev) => [...prev, ...pieces]);
-    const ids = new Set(pieces.map((p) => p.id));
-    setTimeout(() => {
-      setConfetti((prev) => prev.filter((p) => !ids.has(p.id)));
-    }, CONFETTI_LIFETIME_MS);
-  }
-
-  function handleTap() {
-    // Calm-counting pacing gate: a tap while the ring hasn't reached READY
-    // is silently ignored — no count, no haptic, no bubble, no Statistics
-    // record. "No warning" per spec — it simply does nothing. Mandatory,
-    // with no user-facing bypass/disable control.
-    if (pacingPhase !== "ready") return;
-
-    // commitManualTasbeehRepetition persists synchronously (not from an
-    // effect) so a count is never at risk of being lost to a same-tick
-    // navigation away from this screen — by the time this call returns,
-    // both the counter store and the Statistics log already reflect it.
-    const updatedCounts = commitManualTasbeehRepetition(counts, selectedId);
-    const nextCount = updatedCounts[selectedId] ?? 0;
-    setCounts(updatedCounts);
-    triggerTapHaptic();
-
-    const id = bubbleIdRef.current++;
-    const drift = Math.round(Math.random() * 48 - 24); // px, natural sideways variation
-    const rotate = Math.round(Math.random() * 16 - 8); // deg, subtle tilt
-    const size = Math.round(52 + Math.random() * 20); // px, subtle size variation between bubbles
-    setBubbles((prev) => [...prev.slice(-(MAX_VISIBLE_BUBBLES - 1)), { id, text: selected!.dhikr_ar, drift, rotate, size }]);
-    setTimeout(() => {
-      setBubbles((prev) => prev.filter((b) => b.id !== id));
-    }, BUBBLE_LIFETIME_MS);
-
-    // One-time celebration: fires only on the exact tap that brings the
-    // count to the target, not on every subsequent tap past it.
-    if (targetNum !== null && nextCount === targetNum && celebratedFor[selectedId] !== targetNum) {
-      setCelebratedFor((prev) => ({ ...prev, [selectedId]: targetNum }));
-      spawnCelebration();
-    }
-
-    // The count just registered — start the pacing ring for the NEXT one.
-    setPacingFraction(0);
-    setPacingPhase("pacing");
-  }
-
-  // Voice Tasbeeh's own increment path — a separate function from
-  // handleTap above (never shared/refactored into it), so manual
-  // counting stays untouched. `times` can be >1 (VoiceTasbeehMatcher can
-  // emit more than one completion from a single recognition batch — see
-  // its own doc comment) so this uses a FUNCTIONAL setCounts update
-  // rather than the render's `counts` closure, and deliberately bypasses
-  // the manual "calm counting" pacing gate: that gate paces deliberate
-  // TAPPING, not natural recited speech, and every `times` passed here
-  // already represents a genuinely completed repetition of `matchedTargetPhrase`
-  // (the matching engine never emits a count for a partial or different
-  // dhikr — see voiceTasbeehMatch.ts), so there is nothing speculative
-  // left to correct or roll back once this runs.
-  //
-  // CREDITING: deliberately resolved from `matchedTargetPhrase` — the
-  // target useVoiceTasbeeh's matcher actually matched this completion
-  // against — never from `selectedId`/`selected`. A target switch's
-  // superseded native recognizer instance can still deliver one last,
-  // fully valid trailing completion (see useVoiceTasbeeh's own stop()-based
-  // lifecycle fix) for the OLD dhikr AFTER the user has already tapped a
-  // new one, i.e. after `selectedId` has already moved on. Crediting via
-  // `selectedId` at that point would silently add the old dhikr's last
-  // repetition to the NEW dhikr's count instead — a real completion,
-  // landing on the wrong entry. Every dhikr's `dhikr_ar` is unique (see
-  // the library audit in voiceTasbeehMatch.test.ts), so resolving the
-  // phrase back to its own item is unambiguous.
-  function applyVoiceRepetitions(times: number, matchedTargetPhrase: string) {
-    if (times <= 0) return;
-    const creditedItem = dhikrItems.find((d) => d.dhikr_ar === matchedTargetPhrase);
-    // Defensive only — useVoiceTasbeeh always echoes back a phrase it was
-    // itself given, which always originates from a real dhikrItems entry.
-    if (!creditedItem) return;
-    const creditedId = creditedItem.id;
-    const creditedTargetInput = targetInputs[creditedId] ?? "";
-    const creditedTargetNum = /^[1-9]\d*$/.test(creditedTargetInput) ? Number(creditedTargetInput) : null;
-
-    setCounts((prev) => {
-      const updated = applyVoiceTasbeehCountIncrement(prev, creditedId, times);
-      const nextCount = updated[creditedId] ?? 0;
-      if (creditedTargetNum !== null && nextCount >= creditedTargetNum && celebratedFor[creditedId] !== creditedTargetNum) {
-        setCelebratedFor((prevCel) => ({ ...prevCel, [creditedId]: creditedTargetNum }));
-        spawnCelebration();
-      }
-      return updated;
-    });
-
-    // Latency: a SINGLE batched write of all `times` repetitions (see
-    // recordTasbeehRepetitions's own doc comment) instead of one full
-    // event-log persist() per repetition inside the loop below — this is
-    // pure app-side I/O elimination, not a change to the matching/counting
-    // engine: identical events, identical order, identical durability.
-    recordTasbeehRepetitions(creditedId, times);
-    for (let rep = 0; rep < times; rep++) {
-      const id = bubbleIdRef.current++;
-      const drift = Math.round(Math.random() * 48 - 24);
-      const rotate = Math.round(Math.random() * 16 - 8);
-      const size = Math.round(52 + Math.random() * 20);
-      setBubbles((prev) => [...prev.slice(-(MAX_VISIBLE_BUBBLES - 1)), { id, text: matchedTargetPhrase, drift, rotate, size }]);
-      setTimeout(() => {
-        setBubbles((prev) => prev.filter((b) => b.id !== id));
-      }, BUBBLE_LIFETIME_MS);
+  }, []);
+  async function allowOverlay() {
+    try {
+      const { granted } = await FloatingTasbeeh.requestOverlayPermission();
+      if (!granted) return;
+      setNeedsOverlay(false);
+      setVoiceEnabled(false);
+      const { shown } = await FloatingTasbeeh.activate();
+      if (shown) onClose(); // the floating counter takes over, on the same dhikr and count
+    } catch {
+      /* stays here: counting in the app goes on */
     }
   }
 
-  function handleReset() {
-    const updatedCounts = { ...counts, [selectedId]: 0 };
-    setCounts(updatedCounts);
-    // RESET COUNTER ≠ DELETE STATISTICS: this only ever touches the
-    // persistent counter store (tasbeehCounters.ts) for the CURRENTLY
-    // selected Dhikr — it never imports or calls anything from
-    // src/lib/stats.ts, so previously recorded Statistics history for this
-    // (or any other) Dhikr is completely untouched by pressing Reset.
-    saveTasbeehCounters(updatedCounts);
-    // Immediately zeroes the SAME live-count mirror a floating tap itself
-    // writes, so the bubble reflects this reset right away if it's
-    // currently showing this exact Dhikr — never a separate counter.
-    if (isFloatingTasbeehAvailable()) {
-      void FloatingTasbeeh.syncLiveCount({ dhikrId: selectedId, count: 0 });
-    }
-    // Allows the same target to celebrate again after a reset.
-    setCelebratedFor((prev) => {
-      if (!(selectedId in prev)) return prev;
-      const next = { ...prev };
-      delete next[selectedId];
-      return next;
-    });
-    // Resets THIS Dhikr's own pacing cycle back to immediately ready —
-    // never "the timing system globally" (the tiers/rates in
-    // tasbeehTiming.ts are untouched); the user shouldn't be left waiting
-    // out a stale ring for a counter they just zeroed.
-    setPacingPhase("ready");
-    setPacingFraction(0);
-  }
+  if (!selected) return null;
 
-  // Only ever called from the confirmation dialog's own "Reset All"
-  // button below — never from the toggle button itself, so a single
-  // accidental tap can't erase anything (requirement: confirm-before-
-  // destroy). Reuses EXACTLY the same store/state as handleReset above
-  // (setCounts + saveTasbeehCounters, the same celebratedFor/pacing
-  // resets) rather than a separate mechanism — it just applies them to
-  // EVERY Dhikr at once instead of only `selectedId`. An empty counters
-  // object is equivalent to "every id reset to 0", since `count` is
-  // always read as `counts[id] ?? 0` throughout this screen — the
-  // currently selected Dhikr's own displayed count zeroes out the same
-  // way any other one does, with no special-casing needed.
-  //
-  // Deliberately untouched: `targetInputs` (per-Dhikr TARGET preferences,
-  // not progress — Reset doesn't touch these either), `voiceEnabled`
-  // (Voice Tasbeeh's own on/off toggle — a session preference, not
-  // per-Dhikr progress), and anything in src/lib/stats.ts (Statistics
-  // history — same "RESET COUNTER ≠ DELETE
-  // STATISTICS" boundary handleReset already documents).
-  function handleResetAll() {
-    const clearedCounts: Record<number, number> = {};
-    setCounts(clearedCounts);
-    saveTasbeehCounters(clearedCounts);
-    // Immediately zeroes the bubble's live count too — see handleReset's
-    // own comment on why this is the exact same mirror a floating tap
-    // writes, just for every Dhikr at once here.
-    if (isFloatingTasbeehAvailable()) {
-      void FloatingTasbeeh.resetAllLiveCounts();
-    }
-    setCelebratedFor({});
-    setPacingPhase("ready");
-    setPacingFraction(0);
-    setConfirmingResetAll(false);
-  }
-
-  function handleTargetChange(value: string) {
-    // Digits only, so an invalid value can never break the counter/target
-    // logic — parsing above already treats anything non-matching as "no
-    // target" rather than throwing.
-    if (value === "" || /^\d*$/.test(value)) {
-      const nextTargets = { ...targetInputs, [selectedId]: value };
-      setTargetInputs(nextTargets);
-      saveTasbeehTargets(nextTargets);
-      // The floating counter shows the target too («33 من 100»): it follows at once.
-      // Display only — a failed push must never disturb the target input itself.
-      pushFloatingDhikrList().catch(() => {});
-      // A changed target gets its own fresh chance to celebrate.
-      setCelebratedFor((prev) => {
-        if (!(selectedId in prev)) return prev;
-        const next = { ...prev };
-        delete next[selectedId];
-        return next;
-      });
-    }
-  }
+  const { ink, gold } = palette;
+  const voiceLine = !voiceEnabled
+    ? null
+    : ({
+        listening: t.voiceListening,
+        requesting: t.voiceRequesting,
+        denied: t.voiceDenied,
+        "no-mic": t.voiceNoMic,
+        unsupported: t.voiceUnsupported,
+        error: t.voiceError,
+      } as Record<string, string>)[voiceStatus] ?? null;
 
   return (
-    <DeviceFrame>
-      <AppShell>
-        <TopBar />
+    <DeviceFrame scrollLocked background={counterBackgroundCss(background, look)}>
+      <div className="relative flex h-full min-h-full flex-col" data-tasbeeh-counter="" data-background={background.id} style={{ fontFamily: "var(--font-body)" }}>
+        {/* The app's own gold screen border is the counter's thin frame here — a second one
+            inside it (as drawn natively, where the screen has no border) would read as a double rule. */}
 
-        {/* Quiet spiritual reminder — a small decorative card using the
-            same translucent-ivory/gold-edge glass tokens as the Tasbeeh
-            circle/bubbles, so it visually belongs to this screen. No icon,
-            no heavy border, no dark fill; text wraps naturally (no
-            truncation/nowrap/hard-coded break — the exact wording is
-            untouched) and stays visually lighter/smaller than the title
-            below it. `max-w-[240px]` + `mx-auto` narrows the card itself
-            (rather than spanning the full screen width) just enough that
-            both the approved Arabic and English sentences wrap into two
-            balanced lines at their natural word boundaries, instead of
-            one long line. */}
-        <div
-          className="mx-auto mt-1 max-w-[240px] rounded-xl border px-3 py-2 text-center"
-          style={{
-            borderColor: "var(--color-glass-edge)",
-            background: "var(--color-glass-tint-soft)",
-            boxShadow: "0 4px 10px -6px rgba(var(--color-shadow-rgb), 0.18)",
-          }}
+        {/* The whole surface above the controls is the counter: one tap, one count. */}
+        <button
+          type="button"
+          onClick={handleTap}
+          aria-label={t.incrementAria}
+          data-tour="tasbeeh-counter"
+          className="relative flex min-h-0 flex-1 flex-col items-center px-7 pt-10 text-center outline-none"
+          style={{ WebkitTapHighlightColor: "transparent" }}
         >
-          <p className="text-[11px] italic leading-[1.5]" style={{ color: "var(--color-text-muted)" }}>
-            {t.reminder}
-          </p>
-        </div>
+          <span className="text-[13px]" style={{ color: rgba(ink, 0.85) }} aria-hidden="true">
+            {s.hint}
+          </span>
 
-        <h1 className="mt-1 text-center text-[17px] font-bold" style={{ color: "var(--color-text-primary)" }}>
-          {nav.tasbih}
-        </h1>
-
-        {/* Voice Tasbeeh — the only new UI this feature adds beyond the
-            status line below it. A plain toggle pill matching the existing
-            Dhikr-selector chip language (rounded-full border, same gold/
-            surface tokens) rather than a new control style. Off by
-            default; the currently selected Dhikr above/below it is the
-            target phrase, so there is no separate Dhikr picker here. */}
-        <div className="mt-1.5 flex flex-col items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setVoiceEnabled((v) => !v)}
-            aria-pressed={voiceEnabled}
-            aria-label={t.voiceTasbeehAria}
-            className="flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors"
-            style={{
-              borderColor: voiceActive ? "var(--color-gold)" : "var(--color-gold-soft)",
-              background: voiceJustMatched ? "var(--color-gold-soft)" : voiceActive ? "var(--color-primary)" : "var(--color-surface)",
-              color: voiceActive ? "var(--color-gold)" : "var(--color-text-primary)",
-            }}
-          >
-            {voiceActive ? <Mic size={14} /> : <MicOff size={14} />}
-            {t.voiceTasbeeh}
-            {voiceEnabled && voiceStatus === "listening" && (
-              <span
-                className="dithar-voice-pulse h-1.5 w-1.5 rounded-full"
-                style={{ background: "var(--color-gold)" }}
-                aria-hidden="true"
-              />
-            )}
-          </button>
-
-          {/* Voice Tasbeeh's feedback tones only (lib/voiceTasbeehSounds.ts) —
-              listening, recognition and counting are unaffected. */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={recognitionSounds}
-            onClick={() => setRecognitionSounds((on) => !on)}
-            data-recognition-sounds={recognitionSounds ? "on" : "off"}
-            className="flex items-center gap-1.5 text-[11px]"
-            style={{ color: "var(--color-text-muted)" }}
-          >
-            {recognitionSounds ? <Volume2 size={12} aria-hidden="true" /> : <VolumeX size={12} aria-hidden="true" />}
-            {t.recognitionSounds}
-            <span
-              className="relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors"
-              style={{ background: recognitionSounds ? "var(--color-primary)" : "var(--color-gold-soft)" }}
-              aria-hidden="true"
-            >
-              <span
-                className="absolute h-2.5 w-2.5 rounded-full transition-[inset-inline-start]"
-                style={{ insetInlineStart: recognitionSounds ? "calc(100% - 0.75rem)" : "0.125rem", background: recognitionSounds ? "var(--color-gold-on-primary)" : "var(--color-surface)" }}
-              />
-            </span>
-          </button>
-
-          {!recognitionSounds && voiceEnabled && (
-            <p className="max-w-[280px] text-center text-[10px] leading-snug" style={{ color: "var(--color-text-muted)" }} data-recognition-sounds-hint="">
-              {t.recognitionSoundsOffHint}
-            </p>
-          )}
-
-          {/* Status line — only ever one short sentence, no separate
-              alert/modal, so it stays as calm as the rest of this screen. */}
-          {voiceEnabled && voiceStatus !== "listening" && (
-            <p className="max-w-[260px] text-center text-[11px]" style={{ color: "var(--color-text-muted)" }}>
-              {voiceStatus === "requesting" && t.voiceRequesting}
-              {voiceStatus === "denied" && t.voiceDenied}
-              {voiceStatus === "no-mic" && t.voiceNoMic}
-              {voiceStatus === "unsupported" && t.voiceUnsupported}
-              {voiceStatus === "error" && t.voiceError}
-            </p>
-          )}
-          {voiceEnabled && voiceStatus === "listening" && (
-            <p className="max-w-[260px] text-center text-[11px]" style={{ color: "var(--color-text-muted)" }}>
-              {t.voiceListeningFor} <bdi dir="rtl">{selected.dhikr_ar}</bdi>
-            </p>
-          )}
-        </div>
-
-        {/* Dhikr selector — intentionally horizontally scrollable; 16 items
-            today, architected to grow without any screen changes. */}
-        <div className="mt-1.5 -mx-4 overflow-x-auto px-4" data-tour="tasbeeh-dhikr">
-          <div className="flex w-max gap-2">
-            {dhikrItems.map((item) => {
-              const isSelected = item.id === selectedId;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => selectDhikr(item.id)}
-                  aria-pressed={isSelected}
-                  // This button's text (`item.dhikr_ar`) is ALWAYS Arabic,
-                  // regardless of interface language — but `dir` is set on
-                  // <html> from the INTERFACE language (see
-                  // LanguageContext.tsx), so in English mode the ambient
-                  // direction is "ltr" here unless overridden. Without this,
-                  // the `truncate` class's ellipsis (below) anchors/clips
-                  // against that inherited ltr direction while the text
-                  // itself is RTL, so a long Dhikr shows its LAST words with
-                  // the ellipsis, not its first — this explicit `dir="rtl"`
-                  // is what fixes that, matching the content's actual
-                  // script rather than the current UI language.
-                  dir="rtl"
-                  className="max-w-[150px] shrink-0 truncate rounded-full border px-3 py-1.5 text-[13px] font-medium"
-                  style={{
-                    fontFamily: "var(--font-display)",
-                    borderColor: isSelected ? "var(--color-gold)" : "var(--color-gold-soft)",
-                    background: isSelected ? "var(--color-primary)" : "var(--color-surface)",
-                    color: isSelected ? "var(--color-gold)" : "var(--color-text-primary)",
-                  }}
-                >
-                  {item.dhikr_ar}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {language === "en" && (
-          <div className="mt-1.5 text-center">
-            <p className="text-[12px] italic" style={{ color: "var(--color-text-muted)" }}>
-              {selected.transliteration_en}
-            </p>
-            <p className="mt-0.5 text-[12px]" style={{ color: "var(--color-text-muted)" }}>
-              {t.meaning}: {selected.dhikr_en}
-            </p>
-          </div>
-        )}
-
-        {/* Virtue moved above the circle (was below it) — all other
-            informational content (selector, meaning/pronunciation, virtue)
-            now precedes the circle, per the requested vertical order.
-            Some dhikr items intentionally carry no virtue (virtue_ar and
-            virtue_en both "") when no sufficiently authentic source could
-            be established — the whole card is omitted for those rather
-            than showing an empty label. */}
-        {selected.virtue_ar !== "" && selected.virtue_en !== "" && (
-          <div
-            className="mt-1.5 rounded-2xl border p-3"
-            style={{ borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" }}
-          >
-            <p className="text-[11px] font-bold" style={{ color: "var(--color-gold)" }}>
-              {t.virtueLabel}
-            </p>
-            <p className="mt-1 text-[13px] leading-[1.6]" style={{ color: "var(--color-text-primary)" }}>
-              {language === "ar" ? selected.virtue_ar : selected.virtue_en}
-            </p>
-            <p className="mt-1.5 text-[11px]" style={{ color: "var(--color-text-muted)" }}>
-              {t.sourceLabel}: {language === "ar" ? sourceAr[selected.id] : selected.source}
-            </p>
-          </div>
-        )}
-
-        {/* Open bubble stage — sized by flexbox to whatever vertical room is
-            available (shrinks toward 0 on a short viewport rather than
-            causing overflow), pushing the circle/target/reset group down
-            into a lower, easier one-handed-thumb reach. `overflow-hidden`
-            makes this the bubbles' dedicated animation region: each bubble
-            animates its `bottom` as a PERCENTAGE of this region's own
-            height (see .dithar-bubble-float in index.css), so on any
-            viewport a bubble is guaranteed to fade out and be clipped
-            before it can ever reach the Dhikr selector/virtue content
-            above — never a fixed px distance that could overshoot on a
-            short screen. Absolutely-positioned children never affect this
-            div's own flex-computed height, so this cannot cause scroll. */}
-        <div className="relative flex-1 overflow-hidden">
-          {bubbles.map((b) => (
-            <span
-              key={b.id}
-              className="dithar-bubble-glass pointer-events-none flex items-center justify-center overflow-hidden rounded-full"
-              style={
-                {
-                  width: `${b.size}px`,
-                  height: `${b.size}px`,
-                  "--drift": `${b.drift}px`,
-                  "--bubble-rotate": `${b.rotate}deg`,
-                } as CSSProperties
-              }
-            >
-              <span
-                className={`line-clamp-3 px-1.5 text-center font-medium ${bubbleTextClass(b.text.length)}`}
-                style={{ fontFamily: "var(--font-display)", color: "var(--color-text-primary)" }}
-              >
-                {b.text}
-              </span>
-            </span>
-          ))}
-        </div>
-
-        <div className="relative mt-2 flex justify-center">
-          {/* Confetti celebration layer — centered on the circle, fires once
-              per target reach (see spawnCelebration). Independent from and
-              additional to the normal Dhikr bubbles above, never replaces
-              them. pointer-events-none so it can never block tapping. */}
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            {confetti.map((p) => {
-              const shapeClass =
-                p.shape === "spark"
-                  ? "dithar-confetti--spark h-[7px] w-[7px] rounded-full"
-                  : p.shape === "petal"
-                    ? "dithar-confetti--petal h-[10px] w-[16px]"
-                    : "h-[7px] w-[11px] rounded-[2px]";
-              return (
-                <span
-                  key={p.id}
-                  className={`dithar-confetti absolute ${shapeClass}`}
-                  style={
-                    {
-                      background: p.gold ? "var(--color-gold)" : "var(--color-primary-contrast)",
-                      "--ux": `${p.ux}`,
-                      "--uy": `${p.uy}`,
-                      "--cx": `${p.cx}px`,
-                      "--cy": `${p.cy}px`,
-                      "--crot": `${p.rot}deg`,
-                    } as CSSProperties
-                  }
-                />
-              );
-            })}
-          </div>
-
-          {/* Main Tasbeeh control — a true glass/translucent CRYSTAL BUBBLE
-              rather than a solid button: a light, low-alpha ivory fill (not
-              a colored fill), soft white highlight, delicate champagne/gold
-              rim, and a whisper of the theme's own primary color as a low-
-              alpha accent stop so Men/Women keep a subtle identity. Same
-              tokens (--color-glass-*) as the floating bubbles, so the two
-              read as one visual family. Text is dark-on-light accordingly. */}
-          <button
-            type="button"
-            onClick={handleTap}
-            aria-label={t.incrementAria}
-            data-tour="tasbeeh-counter"
-            className="relative flex flex-col items-center justify-center gap-1.5 rounded-full border-2 px-6 py-3 text-center backdrop-blur-sm transition-transform active:scale-[0.98]"
-            style={{
-              width: "clamp(152px, 42vw, 180px)",
-              height: "clamp(152px, 42vw, 180px)",
-              borderColor: justReached ? "var(--color-gold)" : "var(--color-glass-edge)",
-              background:
-                "radial-gradient(circle at 30% 22%, var(--color-glass-highlight), transparent 45%), " +
-                "radial-gradient(circle at 72% 82%, var(--color-glass-edge), transparent 60%), " +
-                "radial-gradient(circle at 50% 100%, var(--color-glass-accent), transparent 70%), " +
-                "var(--color-glass-tint)",
-              boxShadow:
-                "0 18px 34px -18px rgba(var(--color-shadow-rgb), 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.55), inset 0 -12px 22px -16px rgba(var(--color-shadow-rgb), 0.07)",
-            }}
-          >
-            {/* Calm-counting pacing ring — only present while the NEXT tap
-                is gated (pacingPhase === "pacing"); it disappears entirely
-                once ready, leaving the plain glass circle with no lingering
-                indicator. viewBox-relative sizing (not fixed pixels) so it
-                scales fluidly with the circle's own responsive clamp()
-                size. No CSS transition on the arc itself — `pacingFraction`
-                is already recomputed every animation frame from real
-                elapsed time, so this is the one authoritative visual, never
-                a separately-timed sweep that could look "done" early. */}
-            {pacingPhase === "pacing" && (
-              <svg
-                viewBox="0 0 100 100"
-                className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
-                aria-hidden="true"
-              >
-                <circle cx="50" cy="50" r="47" fill="none" stroke="var(--color-glass-edge)" strokeWidth="2.5" />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="47"
-                  fill="none"
-                  stroke="var(--color-gold)"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeDasharray={TASBEEH_RING_CIRCUMFERENCE}
-                  strokeDashoffset={TASBEEH_RING_CIRCUMFERENCE * (1 - (reducedMotion ? 0 : pacingFraction))}
-                />
-              </svg>
-            )}
-            <span
-              className={dhikrTextClass(selected.dhikr_ar.length)}
-              style={{ fontFamily: "var(--font-display)", color: "var(--color-text-primary)" }}
-            >
+          <span className="flex w-full flex-1 flex-col items-center justify-center py-4">
+            <span dir="rtl" className="block max-w-full" style={{ fontFamily: "var(--font-display)", color: ink, fontSize: dhikrFontPx(selected.dhikr_ar.length), lineHeight: 1.5 }}>
               {selected.dhikr_ar}
             </span>
+            {language === "en" && (
+              <span className="mt-1 block text-[12px] leading-snug" style={{ color: rgba(ink, 0.7) }}>
+                <i>{selected.transliteration_en}</i>
+                <br />
+                {t.meaning}: {selected.dhikr_en}
+              </span>
+            )}
             <span
+              ref={countRef}
               aria-live="polite"
-              className="text-[36px] font-bold leading-none"
-              style={{
-                fontFamily: "var(--font-display)",
-                color: "var(--color-gold)",
-                textShadow: "0 0 10px rgba(var(--color-gold-rgb), 0.3)",
-              }}
+              className="mt-0.5 block font-bold leading-none"
+              style={{ fontFamily: "var(--font-display)", color: gold, fontSize: 88 }}
+              data-count=""
             >
               {count}
             </span>
-          </button>
-        </div>
+            {targetNum !== null && (
+              <>
+                <span className="mt-2.5">
+                  <Hairline fraction={count / targetNum} gold={gold} />
+                </span>
+                <span className="mt-2 text-[13px]" style={{ color: rgba(ink, 0.8) }} dir={language === "ar" ? "rtl" : "ltr"} data-target-line="">
+                  {`${count} ${s.of} ${targetNum}`}
+                </span>
+              </>
+            )}
+            {justReached && (
+              <span className="mt-1.5 text-[13px] font-medium" style={{ color: gold }}>
+                {t.targetReached}
+              </span>
+            )}
+          </span>
+        </button>
 
-        {justReached && (
-          <p className="mt-1 text-center text-[13px] font-medium" style={{ color: "var(--color-gold)" }}>
-            {t.targetReached}
-          </p>
-        )}
-
-        <div className="mt-2 flex items-center justify-center gap-2">
-          <label className="flex items-center gap-1.5 text-[13px]" style={{ color: "var(--color-text-muted)" }}>
-            {t.target}
-            <input
-              type="text"
-              inputMode="numeric"
-              value={targetInput}
-              onChange={(e) => handleTargetChange(e.target.value)}
-              placeholder={t.targetPlaceholder}
-              aria-label={t.target}
-              className="w-16 rounded-full border px-2 py-1 text-center text-[13px]"
-              style={{
-                borderColor: "var(--color-gold-soft)",
-                background: "var(--color-surface)",
-                color: "var(--color-text-primary)",
-              }}
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={handleReset}
-            aria-label={t.resetAria}
-            className="rounded-full border px-5 py-1.5 text-[13px] font-medium"
-            style={{ borderColor: "var(--color-gold-soft)", color: "var(--color-text-primary)" }}
-          >
-            {t.reset}
-          </button>
-
-          {/* Reset All — same pill styling as Reset (requirement:
-              consistent with the existing reset button, not a redesign),
-              placed immediately next to it. Never resets anything
-              directly on click — only opens the confirmation dialog
-              below, so one accidental tap can't erase every Dhikr's
-              progress. */}
-          <button
-            type="button"
-            onClick={() => setConfirmingResetAll(true)}
-            aria-label={t.resetAllAria}
-            className="rounded-full border px-5 py-1.5 text-[13px] font-medium"
-            style={{ borderColor: "var(--color-gold-soft)", color: "var(--color-text-primary)" }}
-          >
-            {t.resetAll}
-          </button>
-        </div>
-
-        {/* Reset-All confirmation — same alertdialog/backdrop pattern as
-            SettingsScreen's "Delete Statistics history" confirmation
-            (same structure, same destructive-confirm/outline-cancel
-            button styling), scoped to this screen only. Clicking the
-            backdrop cancels, exactly like that dialog. */}
-        {confirmingResetAll && (
-          <div
-            className="absolute inset-0 z-20 flex items-center justify-center p-4"
-            style={{ background: "rgba(11, 21, 38, 0.45)" }}
-            role="presentation"
-            onClick={() => setConfirmingResetAll(false)}
-          >
-            <div
-              role="alertdialog"
-              aria-modal="true"
-              aria-label={t.resetAllConfirmTitle}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-2xl border p-5"
-              style={{
-                background: "var(--color-surface)",
-                borderColor: "var(--color-gold-soft)",
-                borderRadius: "var(--card-radius)",
-                boxShadow: "0 20px 50px -20px rgba(var(--color-shadow-rgb), 0.5)",
-              }}
-            >
-              <h3 className="text-[16px] font-bold" style={{ color: "var(--color-text-primary)" }}>
-                {t.resetAllConfirmTitle}
-              </h3>
-              <p className="mt-2 text-[13px] leading-[1.6]" style={{ color: "var(--color-text-muted)" }}>
-                {t.resetAllConfirmBody}
+        {/* Status lines sit between the counter and the controls, never over the dhikr. */}
+        {(voiceLine || needsOverlay) && (
+          <div className="relative flex flex-col items-center gap-1 px-8 pb-2 text-center text-[12px] leading-snug" style={{ color: rgba(ink, 0.8) }}>
+            {voiceLine && (
+              <p className="flex items-center gap-1.5" data-voice-status={voiceStatus}>
+                {voiceStatus === "listening" && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${reducedMotion ? "" : "dithar-voice-pulse"}`} style={{ background: gold }} aria-hidden="true" />}
+                {voiceLine}
               </p>
-              <div className="mt-4 flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={handleResetAll}
-                  className="w-full rounded-full py-2.5 text-[13.5px] font-bold"
-                  style={{ background: "#8a3b3b", color: "#fbf2ee" }}
-                >
-                  {t.resetAllConfirmConfirm}
+            )}
+            {needsOverlay && (
+              <p data-overlay-offer="">
+                {s.allowOverlay}{" "}
+                <button type="button" onClick={() => void allowOverlay()} className="min-h-[44px] px-1 font-bold underline underline-offset-4" style={{ color: gold }}>
+                  {s.allowOverlayAction}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingResetAll(false)}
-                  className="w-full rounded-full py-2.5 text-[13.5px] font-semibold"
-                  style={{ boxShadow: "inset 0 0 0 1.5px var(--color-gold-soft)", color: "var(--color-text-primary)" }}
-                >
-                  {t.resetAllConfirmCancel}
-                </button>
-              </div>
-            </div>
+              </p>
+            )}
           </div>
         )}
 
-        <BottomNav
-          className="mt-2"
-          activeKey="tasbih"
-          onSelect={(key) => {
-            if (key === "home") onNavigateHome();
-            if (key === "written") onNavigateToWritten();
-            if (key === "settings") onNavigateToSettings();
-            if (key === "audio") onNavigateToAudio();
-          }}
-        />
-      </AppShell>
+        {/* الأذكار · الصوت · إغلاق, right to left as on the floating counter. */}
+        <div dir="rtl" className="relative flex justify-center gap-[34px] pb-9 pt-1">
+          <VeilControl label={s.adhkar} ink={ink} ring={rgba(gold, 0.6)} gold={gold} onClick={() => setSheetOpen(true)} dataTour="tasbeeh-dhikr">
+            <CounterIcon kind="list" color={ink} />
+          </VeilControl>
+          <VeilControl
+            label={s.voice}
+            ariaLabel={voiceEnabled ? s.voiceOnAria : s.voiceOffAria}
+            ink={ink}
+            ring={rgba(gold, 0.6)}
+            gold={gold}
+            pressed={voiceEnabled}
+            active={voiceActive}
+            onClick={() => setVoiceEnabled((v) => !v)}
+          >
+            <MicIcon color={voiceActive ? gold : ink} off={!voiceEnabled} />
+          </VeilControl>
+          <VeilControl label={s.close} ariaLabel={s.closeAria} ink={ink} ring={rgba(ink, 0.3)} gold={gold} onClick={onClose}>
+            <CounterIcon kind="close" size={20} color={ink} />
+          </VeilControl>
+        </div>
+
+        {sheetOpen && (
+          <AdhkarSheet
+            look={look}
+            selectedId={selectedId}
+            counts={counts}
+            title={s.sheetTitle}
+            closeLabel={s.sheetClose}
+            settingsLabel={s.settings}
+            onPick={(id) => {
+              selectDhikr(id);
+              setSheetOpen(false);
+            }}
+            onClose={() => setSheetOpen(false)}
+            onOpenSettings={onOpenSettings}
+          />
+        )}
+      </div>
     </DeviceFrame>
+  );
+}
+
+/** The native Adhkar sheet: every dhikr with its own count, the one being counted in gold. */
+function AdhkarSheet({
+  look,
+  selectedId,
+  counts,
+  title,
+  closeLabel,
+  settingsLabel,
+  onPick,
+  onClose,
+  onOpenSettings,
+}: {
+  look: LookId;
+  selectedId: number;
+  counts: Record<number, number>;
+  title: string;
+  closeLabel: string;
+  settingsLabel: string;
+  onPick: (id: number) => void;
+  onClose: () => void;
+  onOpenSettings: () => void;
+}) {
+  const { deep, ink, gold } = counterPalette(look);
+  const muted = rgba(ink, 0.68);
+  const selectedRef = useRef<HTMLButtonElement>(null);
+  // Braces matter: Chromium's scrollIntoView now returns a Promise, which React would take for a cleanup.
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView?.({ block: "center" });
+  }, []);
+  return (
+    <div className="absolute inset-0 z-10 flex flex-col justify-end" data-adhkar-sheet="">
+      {/* The veil above the sheet: a touch there only closes it. */}
+      <button type="button" aria-label={closeLabel} className="min-h-[15%] flex-1" onClick={onClose} />
+      <div role="dialog" aria-label={title} className="flex max-h-[78%] flex-col rounded-t-[28px] px-1.5 pb-4 pt-2.5" style={{ background: deep, borderTop: `1px solid ${rgba(gold, 0.7)}` }}>
+        <span className="mx-auto mb-1 block h-1 w-10 rounded-full" style={{ background: rgba(gold, 0.45) }} aria-hidden="true" />
+        <div className="flex items-center justify-between ps-3.5">
+          <h2 className="text-[16px] font-bold" style={{ color: ink }}>
+            {title}
+          </h2>
+          <button type="button" onClick={onClose} aria-label={closeLabel} className="flex h-11 w-11 items-center justify-center">
+            <CounterIcon kind="close" size={18} color={muted} />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-1.5" dir="rtl">
+          {dhikrItems.map((item) => {
+            const isSelected = item.id === selectedId;
+            return (
+              <button
+                key={item.id}
+                ref={isSelected ? selectedRef : undefined}
+                type="button"
+                onClick={() => onPick(item.id)}
+                aria-pressed={isSelected}
+                className="mb-1 flex min-h-[56px] w-full items-center rounded-2xl px-3.5 py-1.5 text-start"
+                style={isSelected ? { background: rgba(gold, 0.14), border: `1px solid ${rgba(gold, 0.55)}` } : { border: "1px solid transparent" }}
+              >
+                {isSelected && (
+                  <span className="me-2.5 shrink-0">
+                    <CounterIcon kind="check" size={16} color={gold} />
+                  </span>
+                )}
+                <span className="flex-1 leading-[1.45]" style={{ fontFamily: "var(--font-display)", color: isSelected ? gold : ink, fontSize: item.dhikr_ar.length > 40 ? 18 : 20 }}>
+                  {item.dhikr_ar}
+                </span>
+                <span className="ms-3 shrink-0 text-[14px]" style={{ color: muted }}>
+                  {counts[item.id] ?? 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {/* A fade over the list's last line: there is more below. */}
+        <span className="pointer-events-none relative -mt-8 block h-8" style={{ background: `linear-gradient(${rgba(deep, 0)}, ${deep})` }} aria-hidden="true" />
+        <span className="mx-1.5 mb-2.5 block h-px" style={{ background: rgba(gold, 0.25) }} aria-hidden="true" />
+        <button type="button" onClick={onOpenSettings} className="mx-1.5 h-[46px] rounded-[23px] text-[14px]" style={{ color: ink, background: rgba(ink, 0.07), border: `1px solid ${rgba(ink, 0.22)}` }}>
+          {settingsLabel}
+        </button>
+      </div>
+    </div>
   );
 }

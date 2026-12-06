@@ -305,3 +305,67 @@ export const timedContentLabels = {
     webOnly: "These reminders are available in the Android app only.",
   },
 };
+
+/** Settings → Reminders: the Encouragement & Dhikr reminders (lib/encouragementReminders.ts). Interface words only: the messages themselves are data/encouragementMessages.ts. */
+export const encouragementLabels = {
+  ar: {
+    morningTitle: "أذكار الصباح",
+    eveningTitle: "أذكار المساء",
+    generalTitle: "تذكير بذكر الله",
+    master: "تذكيرات التشجيع والذكر",
+    sectionHint: "رسائل قصيرة من دِثار تتبع أوقات يومك بحسب مواقيت الصلاة: أذكار الصباح صباحًا، وأذكار المساء مساءً، وتذكير بذكر الله في سائر اليوم. مستقلة عن «التذكيرات» أعلاه وإعداداتها.",
+    completionHint: "تتوقف تذكيرات أذكار الصباح أو المساء متى أتممتها قراءةً أو استماعًا، ولا يصل تذكير أثناء قراءة أو استماع.",
+    stopped: {
+      morning: "توقفت تذكيرات أذكار الصباح اليوم لأنك أتممتها.",
+      evening: "توقفت تذكيرات أذكار المساء اليوم لأنك أتممتها.",
+      both: "توقفت تذكيرات أذكار الصباح والمساء اليوم لأنك أتممتها.",
+    },
+    interval: "تذكير كل",
+    hours: (n: number) => (n === 2 ? "ساعتين" : `${n} ساعات`),
+    from: "من الساعة",
+    to: "حتى الساعة",
+    periodHint: "لا تصل التذكيرات خارج هذه الفترة.",
+    display: "طريقة الظهور",
+    displays: { card: "بطاقة هادئة على شاشة القفل", alert: "تنبيه عند كل موعد" } as Record<string, string>,
+    displayHints: {
+      card: "بطاقة واحدة بلا صوت ولا اهتزاز ولا نافذة منبثقة، تتجدد رسالتها في كل موعد وتختفي خارج هذه الفترة. تظهر على شاشة القفل إن سمحت إعدادات الإشعارات في هاتفك بذلك.",
+      alert: "إشعار بصوت الإشعارات المعتاد عند كل موعد.",
+    } as Record<string, string>,
+    needsLocation: "تحتاج هذه التذكيرات موقعك لمعرفة أوقات الصباح والمساء من مواقيت الصلاة.",
+    backgroundLaunchHint:
+      "في هواتف HONOR وHuawei قد يؤخّر النظام هذه التذكيرات بعد إغلاق دِثار من قائمة التطبيقات الأخيرة، فلا تظهر على شاشة القفل. من الإعدادات ← البطارية ← تشغيل التطبيقات، اجعل دِثار «إدارة يدوية» وفعّل التشغيل التلقائي والتشغيل الثانوي والتشغيل في الخلفية.",
+    backgroundLaunchOpen: "فتح الإعدادات",
+    backgroundLaunchDismiss: "إخفاء",
+    webOnly: "التذكيرات متاحة في تطبيق أندرويد فقط.",
+  },
+  en: {
+    morningTitle: "Morning Adhkar",
+    eveningTitle: "Evening Adhkar",
+    generalTitle: "Remember Allah",
+    master: "Encouragement & Dhikr reminders",
+    sectionHint: "Short DITHAR messages that follow your day by the prayer times: Morning Adhkar in the morning, Evening Adhkar in the evening, and a reminder to remember Allah the rest of the day. Separate from the Reminders above and their settings.",
+    completionHint: "Morning or Evening Adhkar reminders stop once you complete them by reading or listening, and none arrives while you read or listen.",
+    stopped: {
+      morning: "Morning Adhkar reminders stopped for today because you completed them.",
+      evening: "Evening Adhkar reminders stopped for today because you completed them.",
+      both: "Morning and Evening Adhkar reminders stopped for today because you completed them.",
+    },
+    interval: "Remind every",
+    hours: (n: number) => `${n} hours`,
+    from: "From",
+    to: "Until",
+    periodHint: "No reminders arrive outside these hours.",
+    display: "Display",
+    displays: { card: "Quiet card on the lock screen", alert: "Alert at each time" } as Record<string, string>,
+    displayHints: {
+      card: "One card with no sound, vibration or pop-up. Its message is renewed at each time, and it is gone outside these hours. It shows on the lock screen if your phone's notification settings allow it.",
+      alert: "A notification with the usual notification sound at each time.",
+    } as Record<string, string>,
+    needsLocation: "These reminders need your location to know your morning and evening from the prayer times.",
+    backgroundLaunchHint:
+      "On HONOR and Huawei phones, the system can hold these reminders after DITHAR is swiped from Recents, so they don't reach the lock screen. In Settings → Battery → App launch, set DITHAR to manage manually and keep Auto-launch, Secondary launch and Run in background on.",
+    backgroundLaunchOpen: "Open settings",
+    backgroundLaunchDismiss: "Dismiss",
+    webOnly: "These reminders are available in the Android app only.",
+  },
+};

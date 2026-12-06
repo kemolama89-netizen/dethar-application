@@ -142,6 +142,8 @@ describe("on Android", () => {
     const options = native.startSession.mock.calls[0][0];
     expect(options.sessionId).toMatch(/^search-/);
     expect(options).toMatchObject({ language: "en-US", recognitionSounds: true });
+    // Voice Tasbeeh's continuous listening is never asked for by Global Voice Search.
+    expect((options as { continuous?: boolean }).continuous).toBeUndefined();
     emit("result", { sessionId: "native-tasbeeh-1", text: "subhan allah", isFinal: true });
     emit("sessionStart", { sessionId: options.sessionId });
     emit("result", { sessionId: options.sessionId, text: "mercy", isFinal: true });

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice">
+  <!-- «قراءة القرآن»: an open Mushaf on a carved wooden rehal, in warm light. Original artwork for
+       DITHAR (CC0). The pages carry only an illuminated frame — no writing of any kind. -->
+  <defs>
+    <radialGradient id="light" cx="0.5" cy="0.28" r="0.75">
+      <stop offset="0" stop-color="#f6d79a"/>
+      <stop offset="0.35" stop-color="#b98a45"/>
+      <stop offset="0.75" stop-color="#4a3219"/>
+      <stop offset="1" stop-color="#1d150d"/>
+    </radialGradient>
+    <linearGradient id="woodA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8a5a2b"/>
+      <stop offset="0.5" stop-color="#6b4220"/>
+      <stop offset="1" stop-color="#3f2611"/>
+    </linearGradient>
+    <linearGradient id="woodB" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9a6732"/>
+      <stop offset="0.55" stop-color="#744823"/>
+      <stop offset="1" stop-color="#432812"/>
+    </linearGradient>
+    <linearGradient id="pageL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e9dcc0"/>
+      <stop offset="0.8" stop-color="#fbf4e4"/>
+      <stop offset="1" stop-color="#d9c7a2"/>
+    </linearGradient>
+    <linearGradient id="pageR" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#eadcbf"/>
+      <stop offset="0.8" stop-color="#fdf7e9"/>
+      <stop offset="1" stop-color="#dcc9a4"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e6c77f"/>
+      <stop offset="1" stop-color="#a8813f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff3d6" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#fff3d6" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 0.5  0 0 0 0 0.4  0 0 0 0 0.3  0 0 0 0.06 0"/></filter>
+  </defs>
+  <rect width="480" height="300" fill="url(#light)"/>
+  <ellipse cx="240" cy="120" rx="190" ry="95" fill="url(#glow)"/>
+  <!-- shadow on the surface -->
+  <ellipse cx="240" cy="268" rx="150" ry="16" fill="#120c06" opacity="0.55" filter="url(#soft)"/>
+  <!-- rehal: two crossing carved boards -->
+  <path d="M150 268 L186 262 L318 112 L300 100 Z" fill="url(#woodA)"/>
+  <path d="M330 268 L294 262 L162 112 L180 100 Z" fill="url(#woodB)"/>
+  <!-- carved openings (arches) in the lower boards -->
+  <path d="M206 236 q10 -22 22 -6 l-10 14 z" fill="#2a190b" opacity="0.8"/>
+  <path d="M274 236 q-10 -22 -22 -6 l10 14 z" fill="#2a190b" opacity="0.8"/>
+  <path d="M232 214 q8 -14 16 0 l-8 10 z" fill="#2a190b" opacity="0.75"/>
+  <!-- pivot -->
+  <circle cx="240" cy="205" r="5" fill="#c9a25b"/>
+  <!-- book cover edge -->
+  <path d="M120 112 Q180 96 240 120 Q300 96 360 112 L366 124 Q300 110 240 134 Q180 110 114 124 Z" fill="#3b2410"/>
+  <!-- pages -->
+  <path d="M126 108 Q182 88 240 114 L240 128 Q182 102 122 120 Z" fill="#cbb48a"/>
+  <path d="M354 108 Q298 88 240 114 L240 128 Q298 102 358 120 Z" fill="#cbb48a"/>
+  <path d="M132 62 Q186 44 240 68 L240 116 Q186 92 128 108 Z" fill="url(#pageL)"/>
+  <path d="M348 62 Q294 44 240 68 L240 116 Q294 92 352 108 Z" fill="url(#pageR)"/>
+  <!-- illuminated frames (no text) -->
+  <path d="M146 66 Q190 52 232 72 L232 104 Q190 86 143 98 Z" fill="none" stroke="url(#gold)" stroke-width="2"/>
+  <path d="M151 70 Q190 58 228 76 L228 100 Q190 83 148 93 Z" fill="none" stroke="url(#gold)" stroke-width="0.8" opacity="0.8"/>
+  <path d="M334 66 Q290 52 248 72 L248 104 Q290 86 337 98 Z" fill="none" stroke="url(#gold)" stroke-width="2"/>
+  <path d="M329 70 Q290 58 252 76 L252 100 Q290 83 332 93 Z" fill="none" stroke="url(#gold)" stroke-width="0.8" opacity="0.8"/>
+  <!-- spine shadow -->
+  <path d="M232 70 Q240 72 248 70 L248 118 Q240 122 232 118 Z" fill="#8a7050" opacity="0.35"/>
+  <rect width="480" height="300" filter="url(#grain)"/>
+</svg>

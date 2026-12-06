@@ -22,15 +22,26 @@ export function tidyArabicSpacing(text: string): string {
 }
 
 /**
+ * The space before one of the Qur'an's waqf (pause) signs ۖ ۗ ۘ ۙ ۚ ۛ ۜ (U+06D6–U+06DC).
+ * In the verified text a sign stands after its word and a space. Android lays
+ * text out word by word, splitting at ordinary spaces, so a sign after one is
+ * shaped with no letter before it and is drawn on a dotted circle. A no-break
+ * space keeps it with its word, and it can't be wrapped to the next line alone.
+ */
+const WAQF_AFTER_SPACE = /[ \t]+(?=[\u06D6-\u06DC])/g;
+
+/**
  * For the home-screen widget only: a mark standing alone between spaces — a
  * dash or slash in a source line («صحيح البخاري / صحيح مسلم … — صحيح»), the
  * Qur'an's ornate brackets «﴿ … ﴾» — would let Android break the line right
  * before or after it, leaving it alone at the start or end of a line. The
  * space that would allow that becomes a no-break space (drawn the same), so
- * the mark stays on the line of the word it belongs to. Nothing else changes.
+ * the mark stays on the line of the word it belongs to. The space before a
+ * Qur'anic waqf sign is bound the same way (WAQF_AFTER_SPACE). Nothing else changes.
  */
 export function bindDetachedMarks(text: string): string {
   return text
+    .replace(WAQF_AFTER_SPACE, "\u00A0")
     .replace(/[ \t]+([—–\-/])(?=[ \t])/g, "\u00A0$1")
     .replace(/﴿[ \t]+/g, "﴿\u00A0")
     .replace(/[ \t]+﴾/g, "\u00A0﴾");

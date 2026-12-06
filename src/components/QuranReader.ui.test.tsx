@@ -32,8 +32,11 @@ const PAGE_ASPECT = (() => {
   const [, , w, h] = MUSHAF_SHOWN_BOX.split(" ").map(Number);
   return w / h;
 })();
-/** QuranReaderScreen.tsx PAGE_EDGES_PX: room at each side for the edges of the leaves beneath the page. */
-const PAGE_EDGES = 7;
+/**
+ * The room beside the page, both sides together: QuranReaderScreen.tsx PAGE_EDGES_PX (the slim margin at its
+ * inner side, 4) + LEAF_EDGES_PX (its outer side, for the edges of the leaves beneath it, 7).
+ */
+const SIDE_ROOM = 4 + 7;
 
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -574,10 +577,13 @@ describe("Qur'an reader (one page of the 1441H Madinah Mushaf at a time)", () =>
   it("shows the leaves beneath the page at its own outer side only: right on right-hand (odd) pages, left on left-hand (even) ones", async () => {
     await open(1, 1);
     const sheet = () => container.querySelector(`[data-quran-sheet="${shownPage()}"]`)!;
+    const leaf = () => container.querySelector(`[data-quran-leaf="${shownPage()}"]`)!;
     expect(sheet().getAttribute("data-leaves")).toBe("right");
+    expect(leaf().getAttribute("data-leaf-side")).toBe("right");
     click(container.querySelector("[data-quran-next-page]")!);
     expect(shownPage()).toBe("2");
     expect(sheet().getAttribute("data-leaves")).toBe("left");
+    expect(leaf().getAttribute("data-leaf-side")).toBe("left");
     click(container.querySelector("[data-quran-next-page]")!);
     expect(sheet().getAttribute("data-leaves")).toBe("right");
   });
@@ -741,7 +747,7 @@ describe("Qur'an reader — immersive full-screen reading", () => {
     await open(2, 6);
     const { w, h } = sheet();
     // The full width, less the room at each side for the edges of the leaves beneath the page.
-    expect(w).toBe(400 - 2 * PAGE_EDGES);
+    expect(w).toBe(400 - SIDE_ROOM);
     expect(Math.abs(w / h - PAGE_ASPECT)).toBeLessThan(0.01);
     expect(h + 18).toBeLessThanOrEqual(820);
     expect(container.querySelectorAll("[data-quran-sheet]")).toHaveLength(1);
@@ -751,7 +757,7 @@ describe("Qur'an reader — immersive full-screen reading", () => {
   it("landscape: the page takes the full width and scrolls vertically — scrolling or a vertical drag never turns the page; a horizontal swipe does", async () => {
     await open(2, 6);
     rotate(820, 380);
-    expect(sheet().w).toBe(820 - 2 * PAGE_EDGES);
+    expect(sheet().w).toBe(820 - SIDE_ROOM);
     const area = container.querySelector<HTMLElement>("[data-quran-area]")!;
     expect(area.hasAttribute("data-scrollable")).toBe(true);
     act(() => {
@@ -782,11 +788,11 @@ describe("Qur'an reader — immersive full-screen reading", () => {
     expect([...container.querySelectorAll<SVGElement>("[data-quran-sheet='42'] [data-verse]")].map((e) => e.dataset.verse)).toEqual(versesBefore);
     expect(current()).toBe("2:255");
     const wide = sheet();
-    expect(wide.w).toBe(820 - 2 * PAGE_EDGES);
+    expect(wide.w).toBe(820 - SIDE_ROOM);
     expect(Math.abs(wide.w / wide.h - PAGE_ASPECT)).toBeLessThan(0.01);
     expect(isQuranBookmarked(2, 255)).toBe(true);
     rotate(400, 820);
-    expect(sheet().w).toBe(400 - 2 * PAGE_EDGES);
+    expect(sheet().w).toBe(400 - SIDE_ROOM);
     expect(current()).toBe("2:255");
   });
 
@@ -795,7 +801,7 @@ describe("Qur'an reader — immersive full-screen reading", () => {
     localStorage.setItem("dithar:quran:landscape-fit:v1", '"page"');
     await open(2, 6);
     rotate(820, 380);
-    expect(sheet().w).toBe(820 - 2 * PAGE_EDGES);
+    expect(sheet().w).toBe(820 - SIDE_ROOM);
     click(container.querySelector("[data-quran-open-settings]")!);
     expect(container.querySelector("[data-quran-fit]")).toBeNull();
     expect(container.querySelector("[data-quran-zoom='fit']")!.textContent).toBe("ملء العرض");
@@ -961,7 +967,7 @@ describe("Qur'an reader — immersive full-screen reading", () => {
     size = { w: 390, h: 1000 };
     await open(3, 53);
     const { w, h } = sheet();
-    expect(w).toBe(390 - 2 * PAGE_EDGES);
+    expect(w).toBe(390 - SIDE_ROOM);
     expect(Math.abs(w / h - PAGE_ASPECT)).toBeLessThan(0.01);
     expect(1000 - h).toBeGreaterThan(300);
     expect(container.querySelector("[data-quran-art]")!.getAttribute("viewBox")).toBe(MUSHAF_SHOWN_BOX);

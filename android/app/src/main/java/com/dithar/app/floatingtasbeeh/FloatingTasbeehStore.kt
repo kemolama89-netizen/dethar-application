@@ -38,6 +38,11 @@ class FloatingTasbeehStore(context: Context) {
         get() = prefs.getInt(KEY_SELECTED_DHIKR, DEFAULT_DHIKR_ID)
         set(value) = prefs.edit().putInt(KEY_SELECTED_DHIKR, value).apply()
 
+    /** The full-screen counter's background (FloatingBackgrounds): "default" unless the user chose one. */
+    var background: String
+        get() = FloatingBackgrounds.normalize(prefs.getString(KEY_BACKGROUND, null))
+        set(value) = prefs.edit().putString(KEY_BACKGROUND, FloatingBackgrounds.normalize(value)).apply()
+
     /**
      * The FULL Tasbeeh dhikr library the long-press popup's scrollable list
      * shows, pushed from JS (the single source of truth —
@@ -234,6 +239,7 @@ class FloatingTasbeehStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "dithar_floating_tasbeeh"
         private const val KEY_ENABLED = "enabled"
+        private const val KEY_BACKGROUND = "background"
         private const val KEY_SELECTED_DHIKR = "selected_dhikr_id"
         private const val KEY_DHIKR_COUNT = "dhikr_count"
         private const val KEY_DHIKR_ID_PREFIX = "dhikr_id_"

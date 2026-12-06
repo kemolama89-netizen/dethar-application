@@ -143,6 +143,18 @@ export function hizbOf(surah: number, ayah: number): number | null {
 }
 
 /**
+ * The quarter-hizb a verse is in, as the 1441H print begins them (PRINT_QUARTER_STARTS): { quarter (1–240),
+ * hizb (1–60), part: 0 = the hizb's first quarter, 1 = its second, 2 = its third, 3 = its fourth }, or null
+ * for an invalid verse. The hizb always equals hizbOf: the print and Tanzil differ only inside quarter
+ * 106's hizb (27), by one verse.
+ */
+export function quarterOf(surah: number, ayah: number): { quarter: number; hizb: number; part: 0 | 1 | 2 | 3 } | null {
+  if (!isValidVerse(surah, ayah)) return null;
+  const quarter = lastStartAtOrBefore(PRINT_QUARTER_STARTS, surah, ayah);
+  return { quarter, hizb: Math.ceil(quarter / 4), part: ((quarter - 1) % 4) as 0 | 1 | 2 | 3 };
+}
+
+/**
  * The quarter-hizbs that BEGIN on a page, as { quarter (1–240), hizb (1–60),
  * part: 0 = the hizb itself begins, 1 = ¼, 2 = ½, 3 = ¾ } — the "۞" markers of
  * the printed Mushaf, page by page. Empty when none begins there.

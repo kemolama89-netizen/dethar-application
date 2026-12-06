@@ -13,6 +13,7 @@ import {
   effectiveLook,
   loadLookSettings,
   LOOK_OFF_ATTRIBUTE,
+  lookOriginalPrimaryTokens,
   lookStylesheet,
   readerTokens,
   saveLookSettings,
@@ -128,6 +129,9 @@ describe("appearance themes (looks)", () => {
       expect(contrast(p.contrast, p.primary)).toBeGreaterThanOrEqual(7);
       expect(rgbHex(p.contrastRgb)).toBe(p.contrast);
       expect(contrast("#c6a15b", p.primary)).toBeGreaterThanOrEqual(3); // the gold on the primary (the navigation's active item)
+      // Gold text on the primary (--color-gold-on-primary: the on/off pills' "on" label, buttons) reads as text: 4.5:1.
+      expect(contrast(p.goldOnPrimary ?? "#c6a15b", p.primary)).toBeGreaterThanOrEqual(4.5);
+      if (p.goldOnPrimary) expect(lookOriginalPrimaryTokens(look)["--color-gold-on-primary"]).toBe(p.goldOnPrimary);
     });
   }
 

@@ -158,6 +158,24 @@
             </intent-filter>
         </receiver>
 
+        <!-- The Hifz daily reminder (hifz/): its alarm, and re-arming after a reboot, an app
+             update or a time/zone change. -->
+        <receiver
+            android:name=".hifz.HifzNotifyReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".hifz.HifzNotifyRescheduleReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Prayer-time notifications (prayernotifications/): one exact alarm
              for the next prayer; the receiver posts its notification and
              arms the next; the reschedule receiver re-arms after a reboot,

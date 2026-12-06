@@ -545,13 +545,13 @@ export function WordMeaningsFloat({
  * The closed list, on a phone: a small, quiet book icon in a spot that touches nothing of the page
  * (lib/wordMeanings.ts findWordIconSpot). A tap brings the list back as it was.
  */
-export function WordMeaningsIcon({ left, top, size, onOpen, label, title }: { left: number; top: number; size: number; onOpen: () => void; label?: string; title?: string }) {
+export function WordMeaningsIcon({ left, top, size, ring = true, onOpen, label, title }: { left: number; top: number; size: number; /** Its invisible 44 px tap ring (off where only the icon itself fits beside the page). */ ring?: boolean; onOpen: () => void; label?: string; title?: string }) {
   const { language } = useLanguage();
   const t = quranLabels[language];
   return (
     <button
       type="button"
-      className="dithar-wm-icon"
+      className={ring ? "dithar-wm-icon" : "dithar-wm-icon dithar-wm-icon--tight"}
       style={{ left, top, width: size, height: size }}
       onClick={(e) => {
         e.stopPropagation();
@@ -561,7 +561,7 @@ export function WordMeaningsIcon({ left, top, size, onOpen, label, title }: { le
       title={title ?? t.wordMeanings}
       data-wm-icon=""
     >
-      <BookOpenText size={13} strokeWidth={1.8} aria-hidden="true" />
+      <BookOpenText size={Math.round(size * 0.47)} strokeWidth={1.8} aria-hidden="true" />
     </button>
   );
 }

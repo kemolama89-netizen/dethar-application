@@ -22,6 +22,8 @@ import { loadMuyassarSurah, muyassarTextOutsideApp, parseMuyassarText } from "./
 import type { TafsirBook } from "./tafsirBooks";
 import type { SettingsView } from "../components/SettingsScreen";
 import { settingsLabels } from "../data/settings";
+import { navLabels } from "../data/content";
+import { tasbeehSurfaceLabels } from "../data/tasbeehSurfaceLabels";
 import { favoritesLabels, reminderLabels, summaryLabels } from "../data/reminderLabels";
 import { appTourLabels } from "../data/onboardingLabels";
 import { contactLabels } from "../data/contactLabels";
@@ -292,7 +294,7 @@ function settingsPages(lang: Lang): { view: SettingsView; title: string; hint: s
     { view: "prayer-notifications", title: prayerNotificationLabels[lang].row, hint: prayerNotificationLabels[lang].rowHint },
     { view: "adhan-audio", title: adhanAudioLabels[lang].row, hint: adhanAudioLabels[lang].rowHint },
     { view: "audio-adhkar", title: audioAdhkarSettingsLabels[lang].row, hint: audioAdhkarSettingsLabels[lang].rowHint },
-    { view: "floating-tasbeeh", title: s.floatingTasbeehRow, hint: s.floatingTasbeehRowHint },
+    { view: "tasbeeh", title: navLabels[lang].tasbih, hint: tasbeehSurfaceLabels[lang].pageRowHint },
     { view: "reminders", title: reminderLabels[lang].row, hint: reminderLabels[lang].rowHint },
     { view: "daily-summary", title: summaryLabels[lang].row, hint: summaryLabels[lang].rowHint },
     { view: "journey-notify", title: quranJourneyLabels[lang].settingsRow, hint: quranJourneyLabels[lang].settingsRowHint },

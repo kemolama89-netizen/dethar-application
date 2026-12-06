@@ -14,12 +14,16 @@ import { DateTimeStrip } from "./components/DateTimeStrip";
 import { PrayerTimesPanel } from "./components/PrayerTimesPanel";
 import { BottomNav } from "./components/BottomNav";
 import { QuranNavContext } from "./lib/quranNav";
+import { hifzOnboardingStage, loadHifzOnboarding } from "./lib/hifzOnboarding";
+import { loadHifzMethod } from "./lib/hifzMethod";
+import type { TestKind } from "./lib/hifzTests";
 import { AdhkarNavContext } from "./lib/adhkarNav";
 import { DailyProgressCard } from "./components/HomeDashboard";
 import { HomeActivePlayback } from "./components/HomeAudioPlayer";
 import { HomeDailyPicksCard } from "./components/HomeDailyPicksCard";
 import type { OpenReminderRequest } from "./lib/reminderOpenRequests";
 import type { QuranTarget } from "./components/QuranReaderScreen";
+import type { HifzMapMemory } from "./components/HifzMemorizedScreen";
 import type { SearchTarget } from "./lib/globalSearch";
 import { loadQuranPosition, restoreQuranPosition, snapshotQuranPosition } from "./lib/quranReading";
 import { LocationChangePrompt } from "./components/LocationChangePrompt";
@@ -31,6 +35,9 @@ import type { WrittenAdhkarCategoryKey } from "./data/written-adhkar";
 import type { WrittenSearchResult } from "./components/WrittenAdhkarSearchScreen";
 import type { AudioAdhkarList } from "./components/AudioAdhkarScreen";
 import { startFloatingOpenRouteRequests, startFloatingTasbeehSync } from "./lib/floatingTasbeehSync";
+import { FloatingTasbeeh } from "./lib/floatingTasbeehBridge";
+import { loadVoicePreferred, markFloatingHintSeen, showFloatingTasbeeh, tasbeehLaunchTarget } from "./lib/tasbeehLaunch";
+import { TasbeehFirstTapHint } from "./components/TasbeehFirstTapHint";
 import { isAudioAdhkarNativeAvailable } from "./lib/audioAdhkarNative";
 import { startPrayerNotificationSync, syncPrayerNotifications } from "./lib/prayerNotifications";
 import { discardLegacyCalculationOverrides } from "./lib/legacyCalculationSettings";
@@ -43,6 +50,7 @@ import { StartupHadithOverlay } from "./components/StartupHadithOverlay";
 import { dismissStartupOverlay, holdLaunchCover, startupIntroWillShow } from "./lib/startupOverlay";
 import type { LaunchCoverHold } from "./lib/startupOverlay";
 import { QuranJourneyNative, isJourneyNativeAvailable } from "./lib/quranJourneyNative";
+import { isHifzNotifyNativeAvailable } from "./lib/hifzNotifyNative";
 import { deliverAppRoute, parseAppRoute, subscribeAppRoutes, takeAppRoute } from "./lib/notificationRoutes";
 import type { AppRoute } from "./lib/notificationRoutes";
 import { OnboardingTour } from "./components/OnboardingTour";
@@ -51,6 +59,7 @@ import type { SettingsView } from "./components/SettingsScreen";
 import type { AudioAdhkarSettingsPage } from "./components/AudioAdhkarSettingsView";
 import { saveOnboardingState, shouldAutoShowTour, subscribeTourReplay } from "./lib/onboarding";
 import { notifyIntroClosed, subscribeIntroClosed, subscribeIntroReplay } from "./lib/introFilm";
+import { reportReadingSession } from "./lib/encouragementActivity";
 
 // DITHAR's film (components/IntroFilm.tsx), watched from Settings → «جولة داخل التطبيق»: its own chunk,
 // fetched only when it is opened. It is not part of the first launch.
@@ -101,6 +110,13 @@ const AdhkarScreen = lazy(loadAdhkarScreen);
 const AudioAdhkarScreen = lazy(() => loadAudioAdhkarModule().then((m) => ({ default: m.AudioAdhkarScreen })));
 const AudioAdhkarListScreen = lazy(() => loadAudioAdhkarModule().then((m) => ({ default: m.AudioAdhkarListScreen })));
 // The Qur'an reader brings the Mushaf text (~1.3 MB) with it, so it is only loaded when opened.
+const HifzScreen = lazy(() => import("./components/HifzScreen").then((m) => ({ default: m.HifzScreen })));
+const HifzMemorizedScreen = lazy(() => import("./components/HifzMemorizedScreen").then((m) => ({ default: m.HifzMemorizedScreen })));
+const HifzPlanScreen = lazy(() => import("./components/HifzPlanScreen").then((m) => ({ default: m.HifzPlanScreen })));
+const HifzTestsScreen = lazy(() => import("./components/HifzTestsScreen").then((m) => ({ default: m.HifzTestsScreen })));
+const HifzPrayerScreen = lazy(() => import("./components/HifzPrayerScreen").then((m) => ({ default: m.HifzPrayerScreen })));
+const HifzMethodsScreen = lazy(() => import("./components/HifzMethodsScreen").then((m) => ({ default: m.HifzMethodsScreen })));
+const QuranGatewayScreen = lazy(() => import("./components/QuranGatewayScreen").then((m) => ({ default: m.QuranGatewayScreen })));
 const QuranReaderScreen = lazy(() => import("./components/QuranReaderScreen").then((m) => ({ default: m.QuranReaderScreen })));
 // Global search searches the Mushaf text too, so it is loaded only when opened.
 const GlobalSearchScreen = lazy(() => import("./components/GlobalSearchScreen").then((m) => ({ default: m.GlobalSearchScreen })));
@@ -268,7 +284,7 @@ function HomeScreen({
   );
 }
 
-type Screen = "home" | "tasbeeh" | "adhkar" | "written" | "written-reader" | "written-search" | "settings" | "audio" | "audio-list" | "quran" | "search";
+type Screen = "home" | "tasbeeh" | "adhkar" | "written" | "written-reader" | "written-search" | "settings" | "audio" | "audio-list" | "quran" | "search" | "quran-gateway" | "hifz" | "hifz-methods" | "hifz-memorized" | "hifz-plan" | "hifz-tests" | "hifz-prayer";
 
 // Minimal in-memory screen switcher — no router dependency added. Screens
 // don't keep their own transient state across a switch (theme/language are
@@ -295,7 +311,25 @@ function AppRouter() {
   // hardware/gesture button and the browser's — returns to the previous
   // screen instead of leaving the app.
   const { screen, navigate: setScreen, back } = useScreenNavigation<Screen>("home");
+  // «اختبر محفوظك» (Phase 5): opened from the journey (choose a kind) or from «خطتي» after memorizing (after-new).
+  const [hifzTestKind, setHifzTestKind] = useState<TestKind | null>(null);
+  // D11: a daily check opens on the passage tapped in «خطتي» (its place key).
+  const [hifzTestPlace, setHifzTestPlace] = useState<string | null>(null);
+  const openHifzTests = useCallback(
+    (kind: TestKind | null, place: string | null = null) => {
+      setHifzTestKind(kind);
+      setHifzTestPlace(place);
+      setScreen("hifz-tests");
+    },
+    [setScreen],
+  );
   const [writtenCategory, setWrittenCategory] = useState<WrittenAdhkarCategoryKey>("morning");
+  // While the Written Adhkar reader is open, no Encouragement & Dhikr reminder interrupts it (lib/encouragementReminders.ts).
+  const readingOpen = screen === "written-reader";
+  useEffect(() => {
+    reportReadingSession(readingOpen);
+    return () => reportReadingSession(false);
+  }, [readingOpen]);
   // The Mushaf keeps its own appearance: the appearance theme (look) and the wallpaper never reach it
   // (theme/looks.ts LOOK_OFF_ATTRIBUTE). Set before paint, so it never shows a frame in the look's colours.
   useLayoutEffect(() => setLookSuspended(screen === "quran"), [screen]);
@@ -314,10 +348,28 @@ function AppRouter() {
     // The Misc "paused for prayer" notifications are in the interface language too.
     if (isAudioAdhkarNativeAvailable()) void import("./lib/audioAdhkarSchedules").then((m) => m.syncAudioAdhkarSchedules()).catch(() => {});
     // So are reminders, the widget's text and the end-of-day summary.
-    if (isRemindersNativeAvailable()) void import("./lib/remindersSync").then((m) => Promise.all([m.syncReminders({ withPool: true }), m.syncSummary(), m.syncTimedNotifications()])).catch(() => {});
+    if (isRemindersNativeAvailable()) void import("./lib/remindersSync").then((m) => Promise.all([m.syncReminders({ withPool: true }), m.syncSummary(), m.syncTimedNotifications(), m.syncEncouragementReminders()])).catch(() => {});
     // And the Qur'an Journey's daily notification.
     if (isJourneyNativeAvailable()) void import("./lib/quranJourneyNotify").then((m) => m.syncJourneyNotice()).catch(() => {});
+    // And the Hifz daily reminder.
+    if (isHifzNotifyNativeAvailable()) void import("./lib/hifzNotify").then((m) => m.syncHifzNotices()).catch(() => {});
   }, [language]);
+  // Android only: the Hifz daily reminder's prepared days (lib/hifzNotify.ts), kept current on every
+  // plan, map, method or setting change and on every return to the app.
+  useEffect(() => {
+    if (!isHifzNotifyNativeAvailable()) return;
+    let live = true;
+    let stop = () => {};
+    void import("./lib/hifzNotify")
+      .then((m) => {
+        if (live) stop = m.startHifzNotifySync();
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+      stop();
+    };
+  }, []);
   // The specific Dhikr/dua a global search result pointed at — set ONLY
   // right before jumping into "written-reader" FROM a
   // search result (see handleSelectSearchResult below), read once by that
@@ -336,15 +388,83 @@ function AppRouter() {
   // A global-search result can open the Mushaf at a verse, marked, or with the verse's Tafsir over it
   // (openSearchTarget below); every ordinary way into the Mushaf opens at the saved reading position.
   const [quranTarget, setQuranTarget] = useState<QuranTarget | null>(null);
-  const openQuran = useCallback(() => {
+  // «المصحف» in the navigation (Phase 2, 2026-12-04) opens a full screen with two doors —
+  // «قراءة القرآن» and «الحفظ والمراجعة» (components/QuranGatewayScreen.tsx). Search results, the
+  // daily-reading notification and the tour still open the reader directly.
+  // `readerFromGateway`: the reader's own Back button returns to the gateway when it was opened from
+  // there (system Back does so through the stack); from anywhere else it returns Home, as before.
+  const [readerFromGateway, setReaderFromGateway] = useState(false);
+  const openQuran = useCallback(() => setScreen("quran-gateway"), [setScreen]);
+  const openReaderFromGateway = useCallback(() => {
     setQuranTarget(null);
+    setReaderFromGateway(true);
     setScreen("quran");
   }, [setScreen]);
+  // Every way into the reader other than the gateway: its Back button goes Home, as before.
+  // (Adjusted while rendering, on a change of screen — not in an effect.)
+  // «محفوظي» → the Mushaf at a passage (2026-12-05): opened to look only (`keepPosition`, so
+  // «متابعة القراءة» never moves), and Back returns to the same juz', surah or page of the map, at
+  // the same scroll. The map's place is kept here in memory only, never stored.
+  const [hifzMapResume, setHifzMapResume] = useState<HifzMapMemory | null>(null);
+  const [readerFromHifzMap, setReaderFromHifzMap] = useState(false);
+  const openQuranFromHifzMap = useCallback(
+    (at: { surah: number; ayah: number }, memory: HifzMapMemory) => {
+      setHifzMapResume(memory);
+      setReaderFromHifzMap(true);
+      setQuranTarget({ surah: at.surah, ayah: at.ayah, keepPosition: true });
+      setScreen("quran");
+    },
+    [setScreen],
+  );
+  const [seenScreen, setSeenScreen] = useState(screen);
+  if (seenScreen !== screen) {
+    setSeenScreen(screen);
+    if (screen !== "quran" && screen !== "quran-gateway") setReaderFromGateway(false);
+    if (screen !== "quran") {
+      setReaderFromHifzMap(false);
+      // A look-only target never outlives its visit: the next ordinary opening saves as before.
+      if (quranTarget?.keepPosition) setQuranTarget(null);
+    }
+    if (screen !== "quran" && screen !== "hifz-memorized") setHifzMapResume(null);
+  }
   // The navigation's الأذكار item (on every screen, through AdhkarNavContext): the Adhkar screen's two cards.
   const openAdhkar = useCallback(() => setScreen("adhkar"), [setScreen]);
+  const [settingsStart, setSettingsStart] = useState<SettingsStart>({ view: "menu", n: 0 });
+  // The «السبحة» tab (lib/tasbeehLaunch.ts): the floating counter where it can run — the one
+  // running instance, never a second — otherwise the in-app counter; the first time on a phone
+  // that can float, a one-time hint first (TasbeehFirstTapHint).
+  const [tasbeehHint, setTasbeehHint] = useState<{ needsPermission: boolean } | null>(null);
+  const [tasbeehListen, setTasbeehListen] = useState(false);
+  const openInAppTasbeeh = useCallback(() => {
+    setTasbeehListen(loadVoicePreferred());
+    setScreen("tasbeeh");
+  }, [setScreen]);
+  const openTasbeeh = useCallback(() => {
+    const target = tasbeehLaunchTarget();
+    if (target === "in-app") {
+      openInAppTasbeeh();
+      return;
+    }
+    if (target === "hint") {
+      Promise.resolve()
+        .then(() => FloatingTasbeeh.isOverlayPermissionGranted())
+        .then(
+        ({ granted }) => setTasbeehHint({ needsPermission: !granted }),
+        () => setTasbeehHint({ needsPermission: true }),
+      );
+      return;
+    }
+    void showFloatingTasbeeh().then((shown) => {
+      if (shown === "in-app") openInAppTasbeeh();
+    });
+  }, [openInAppTasbeeh]);
+  const openTasbeehSettings = useCallback(() => {
+    setSettingsStart((s) => ({ view: "tasbeeh", n: s.n + 1 }));
+    setScreen("settings");
+  }, [setScreen]);
   const audioNav = {
     onNavigateHome: () => setScreen("home"),
-    onNavigateToTasbeeh: () => setScreen("tasbeeh"),
+    onNavigateToTasbeeh: openTasbeeh,
     onNavigateToWritten: () => setScreen("written"),
     onNavigateToSettings: () => openSettingsMenu(),
     onNavigateToAudio: () => setScreen("audio"),
@@ -354,13 +474,13 @@ function AppRouter() {
   // (lib/notificationRoutes.ts): the one taken before this router existed is its first screen —
   // applied before the first paint, so Home is never seen first — and later ones navigate.
   // Settings opened on Statistics (the end-of-day summary); `n` remounts it for a new request.
-  const [settingsStart, setSettingsStart] = useState<SettingsStart>({ view: "menu", n: 0 });
   const openRoute = useCallback(
     (route: AppRoute) => {
       switch (route.kind) {
         case "settings":
         case "statistics":
-          setSettingsStart((s) => ({ view: route.kind === "statistics" ? "statistics" : "menu", n: s.n + 1 }));
+          // "settings" comes only from the floating counter's «الإعدادات»: its own page, Settings → السبحة.
+          setSettingsStart((s) => ({ view: route.kind === "statistics" ? "statistics" : "tasbeeh", n: s.n + 1 }));
           setScreen("settings");
           return;
         case "prayer":
@@ -369,7 +489,8 @@ function AppRouter() {
           window.requestAnimationFrame(() => document.querySelector("[data-prayer-panel]")?.scrollIntoView?.({ block: "start" }));
           return;
         case "tasbeeh":
-          setScreen("tasbeeh");
+          // The floating counter's notification: the same as the «السبحة» tab.
+          openTasbeeh();
           return;
         case "audio":
           setScreen("audio");
@@ -378,9 +499,13 @@ function AppRouter() {
           setAudioList(route.section === "misc" ? { kind: "various" } : { kind: "written", key: route.section });
           setScreen("audio-list");
           return;
+        case "hifz-plan":
+          // The Hifz daily reminder: «خطتي» on today's plan. Opening it completes and records nothing.
+          setScreen("hifz-plan");
+          return;
       }
     },
-    [setScreen],
+    [setScreen, openTasbeeh],
   );
   useLayoutEffect(() => {
     const first = takeAppRoute();
@@ -452,6 +577,7 @@ function AppRouter() {
     const { screen: to, settingsView: view = "menu", settingsPage: page } = step;
     if (to === "settings") setSettingsStart((st) => settingsStartFor(st, view, page));
     if (to === "quran") setQuranTarget(null);
+    if (to === "tasbeeh") setTasbeehListen(false); // the tour never starts the microphone
     setScreen(to);
   }
 
@@ -512,12 +638,7 @@ function AppRouter() {
       return (
         <div key={screen} className="dithar-app-transition">
           <Suspense fallback={<ScreenFallback />}>
-            <TasbeehScreen
-              onNavigateHome={() => setScreen("home")}
-              onNavigateToWritten={() => setScreen("written")}
-              onNavigateToSettings={openSettingsMenu}
-              onNavigateToAudio={() => setScreen("audio")}
-            />
+            <TasbeehScreen onClose={back} onOpenSettings={openTasbeehSettings} autoListen={tasbeehListen} />
           </Suspense>
         </div>
       );
@@ -530,7 +651,7 @@ function AppRouter() {
               onOpenAudio={() => setScreen("audio")}
               onOpenWritten={() => setScreen("written")}
               onNavigateHome={() => setScreen("home")}
-              onNavigateToTasbeeh={() => setScreen("tasbeeh")}
+              onNavigateToTasbeeh={openTasbeeh}
               onNavigateToSettings={openSettingsMenu}
               onBack={back}
             />
@@ -544,7 +665,7 @@ function AppRouter() {
           <Suspense fallback={<ScreenFallback />}>
             <WrittenAdhkarScreen
               onNavigateHome={() => setScreen("home")}
-              onNavigateToTasbeeh={() => setScreen("tasbeeh")}
+              onNavigateToTasbeeh={openTasbeeh}
               onNavigateToSettings={openSettingsMenu}
               onNavigateToAudio={() => setScreen("audio")}
               onSelectCategory={(key) => {
@@ -566,7 +687,7 @@ function AppRouter() {
             <WrittenAdhkarReader
               category={writtenCategory}
               onNavigateHome={() => setScreen("home")}
-              onNavigateToTasbeeh={() => setScreen("tasbeeh")}
+              onNavigateToTasbeeh={openTasbeeh}
               onNavigateToSettings={openSettingsMenu}
               onNavigateToAudio={() => setScreen("audio")}
               onBackToCategories={() => setScreen("written")}
@@ -583,7 +704,7 @@ function AppRouter() {
             <WrittenAdhkarSearchScreen
               onBack={() => setScreen("written")}
               onNavigateHome={() => setScreen("home")}
-              onNavigateToTasbeeh={() => setScreen("tasbeeh")}
+              onNavigateToTasbeeh={openTasbeeh}
               onNavigateToSettings={openSettingsMenu}
               onNavigateToAudio={() => setScreen("audio")}
               onSelectResult={handleSelectSearchResult}
@@ -627,13 +748,90 @@ function AppRouter() {
           <Suspense fallback={<ScreenFallback />}>
             <QuranReaderScreen
               start={quranTarget ?? quranStart()}
-              onBack={() => setScreen("home")}
+              onBack={() => setScreen(readerFromHifzMap ? "hifz-memorized" : readerFromGateway ? "quran-gateway" : "home")}
               onNavigate={(key) => {
                 if (key === "home") setScreen("home");
-                if (key === "tasbih") setScreen("tasbeeh");
+                if (key === "tasbih") openTasbeeh();
                 if (key === "written") setScreen("written");
                 if (key === "settings") openSettingsMenu();
                 if (key === "audio") setScreen("audio");
+              }}
+            />
+          </Suspense>
+        </div>
+      );
+    }
+    if (screen === "hifz") {
+      return (
+        <div key={screen} className="dithar-app-transition">
+          <Suspense fallback={<ScreenFallback />}>
+            <HifzScreen onBack={back} onMethods={() => setScreen("hifz-methods")} onMemorized={() => setScreen("hifz-memorized")} onPlan={() => setScreen("hifz-plan")} onTests={() => openHifzTests(null)} onPrayer={() => setScreen("hifz-prayer")} />
+          </Suspense>
+        </div>
+      );
+    }
+    if (screen === "hifz-memorized") {
+      return (
+        <div key={screen} className="dithar-app-transition">
+          <Suspense fallback={<ScreenFallback />}>
+            <HifzMemorizedScreen onBack={back} onOpenQuran={openQuranFromHifzMap} resume={hifzMapResume} />
+          </Suspense>
+        </div>
+      );
+    }
+    if (screen === "hifz-plan") {
+      return (
+        <div key={screen} className="dithar-app-transition">
+          <Suspense fallback={<ScreenFallback />}>
+            <HifzPlanScreen onBack={back} onMemorized={() => setScreen("hifz-memorized")} onMethods={() => setScreen("hifz-methods")} onTestNew={() => openHifzTests("after-new")} onDailyCheck={(place) => openHifzTests("daily-check", place)} />
+          </Suspense>
+        </div>
+      );
+    }
+    if (screen === "hifz-tests") {
+      return (
+        <div key={screen} className="dithar-app-transition">
+          <Suspense fallback={<ScreenFallback />}>
+            <HifzTestsScreen onBack={back} onMemorized={() => setScreen("hifz-memorized")} initialKind={hifzTestKind} initialPlace={hifzTestPlace} />
+          </Suspense>
+        </div>
+      );
+    }
+    if (screen === "hifz-prayer") {
+      return (
+        <div key={screen} className="dithar-app-transition">
+          <Suspense fallback={<ScreenFallback />}>
+            <HifzPrayerScreen onBack={back} onMemorized={() => setScreen("hifz-memorized")} />
+          </Suspense>
+        </div>
+      );
+    }
+    if (screen === "hifz-methods") {
+      return (
+        <div key={screen} className="dithar-app-transition">
+          <Suspense fallback={<ScreenFallback />}>
+            <HifzMethodsScreen onBack={back} />
+          </Suspense>
+        </div>
+      );
+    }
+    if (screen === "quran-gateway") {
+      return (
+        <div key={screen} className="dithar-app-transition">
+          <Suspense fallback={<ScreenFallback />}>
+            <QuranGatewayScreen
+              onBack={() => setScreen("home")}
+              onRead={openReaderFromGateway}
+              onHifz={() => {
+                // The Phase 1 questions first; once answered, choosing a method — and once chosen,
+                // the journey as described, with the method shown and changeable.
+                const answered = hifzOnboardingStage(loadHifzOnboarding()) === "complete";
+                setScreen(answered && !loadHifzMethod().current ? "hifz-methods" : "hifz");
+              }}
+              onNavigate={(key) => {
+                if (key === "home") setScreen("home");
+                if (key === "tasbih") openTasbeeh();
+                if (key === "settings") openSettingsMenu();
               }}
             />
           </Suspense>
@@ -649,7 +847,7 @@ function AppRouter() {
               onOpen={openSearchTarget}
               onNavigate={(key) => {
                 if (key === "home") setScreen("home");
-                if (key === "tasbih") setScreen("tasbeeh");
+                if (key === "tasbih") openTasbeeh();
                 if (key === "written") setScreen("written");
                 if (key === "settings") openSettingsMenu();
                 if (key === "audio") setScreen("audio");
@@ -667,7 +865,7 @@ function AppRouter() {
               initialView={settingsStart.view}
               initialAudioAdhkarPage={settingsStart.page}
               onNavigateHome={() => setScreen("home")}
-              onNavigateToTasbeeh={() => setScreen("tasbeeh")}
+              onNavigateToTasbeeh={openTasbeeh}
               onNavigateToWritten={() => setScreen("written")}
               onNavigateToAudio={() => setScreen("audio")}
             />
@@ -679,7 +877,7 @@ function AppRouter() {
       <div key={screen} className="dithar-app-transition">
         <HomeScreen
           onOpenSearch={() => setScreen("search")}
-          onNavigateToTasbeeh={() => setScreen("tasbeeh")}
+          onNavigateToTasbeeh={openTasbeeh}
           onNavigateToWritten={() => setScreen("written")}
           onNavigateToSettings={openSettingsMenu}
           onNavigateToAudio={() => setScreen("audio")}
@@ -699,6 +897,24 @@ function AppRouter() {
     <QuranNavContext.Provider value={openQuran}>
       <AdhkarNavContext.Provider value={openAdhkar}>
         {routed}
+        {tasbeehHint && (
+          <TasbeehFirstTapHint
+            needsPermission={tasbeehHint.needsPermission}
+            onDismiss={() => setTasbeehHint(null)}
+            onInApp={() => {
+              markFloatingHintSeen();
+              setTasbeehHint(null);
+              openInAppTasbeeh();
+            }}
+            onContinue={() => {
+              markFloatingHintSeen();
+              setTasbeehHint(null);
+              void showFloatingTasbeeh(true).then((shown) => {
+                if (shown === "in-app") openInAppTasbeeh();
+              });
+            }}
+          />
+        )}
         {tourOpen && (
           <OnboardingTour
             onClose={closeTour}

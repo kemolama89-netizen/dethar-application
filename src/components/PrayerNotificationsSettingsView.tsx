@@ -135,11 +135,11 @@ export function PrayerNotificationsSettingsView({ onBack }: { onBack: () => void
             data-master=""
             onClick={toggleMaster}
             aria-pressed={settings.enabled}
-            className="shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium"
+            className="relative shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium after:absolute after:inset-x-0 after:-inset-y-2"
             style={{
               borderColor: settings.enabled ? "var(--color-gold)" : "var(--color-gold-soft)",
               background: settings.enabled ? "var(--color-primary)" : "var(--color-surface)",
-              color: settings.enabled ? "var(--color-gold)" : "var(--color-text-primary)",
+              color: settings.enabled ? "var(--color-gold-on-primary)" : "var(--color-text-primary)",
             }}
           >
             {settings.enabled ? t.disable : t.enable}

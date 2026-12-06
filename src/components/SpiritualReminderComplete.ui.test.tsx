@@ -13,6 +13,8 @@ import { LanguageProvider } from "../theme/LanguageContext";
 import { SpiritualReminderView } from "./SpiritualReminderView";
 import { WAMDAT } from "../data/wamdat";
 import { quotedQuranInBrackets } from "../lib/quranBrackets";
+import { TANZIL_SIMPLE_PAUSE_MARKED } from "../data/quranPauseMarks";
+import { withoutPauseMarks } from "../lib/quranPauseMarks";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,8 +35,10 @@ describe("full-screen Latifa", () => {
     root = createRoot(container);
     act(() => root.render(<LanguageProvider><SpiritualReminderView itemId="lataif:w252" onClose={() => {}} /></LanguageProvider>));
     const text = container.querySelector("[data-reminder-text]")!;
-    // The whole verse, in the Qur'anic brackets ﴿ … ﴾ (lib/quranBrackets.ts).
-    expect(text.textContent!.normalize("NFC")).toBe(`\uFD3F\u00A0${verse("28:79")}\u00A0\uFD3E`.normalize("NFC"));
+    // The whole verse, in the Qur'anic brackets ﴿ … ﴾ (lib/quranBrackets.ts), with Tanzil's pause marks
+    // (the same edition's marked line, lib/quranPauseMarks.ts) — and nothing else changed.
+    expect(text.textContent).toBe(`\uFD3F\u00A0${TANZIL_SIMPLE_PAUSE_MARKED["28:79"]}\u00A0\uFD3E`);
+    expect(withoutPauseMarks(text.textContent!).normalize("NFC")).toBe(`\uFD3F\u00A0${verse("28:79")}\u00A0\uFD3E`.normalize("NFC"));
     expect(text.textContent!.normalize("NFC").endsWith("إِنَّهُ لَذُو حَظٍّ عَظِيمٍ\u00A0\uFD3E".normalize("NFC"))).toBe(true);
     const evidence = container.querySelector("[data-reminder-evidence]")!;
     // Its reflection whole — any Qur'anic words it quotes in ﴿ … ﴾ instead of braces.

@@ -435,6 +435,18 @@
   -webkit-tap-highlight-color: transparent;
   transition: opacity 0.15s ease;
 }
+/* Its tap area: an invisible ring around it, 44 px in all (QuranReaderScreen.tsx keeps the whole ring clear of the page).
+   Measured from inside the 1 px border: 34 − 2 + 2 × 6 = 44. */
+.dithar-wm-icon::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+/* Where only the icon itself fits beside the page, its tap area is its own circle: nothing reaches over the page. */
+.dithar-wm-icon--tight::after {
+  inset: -1px;
+}
 .dithar-wm-icon:hover,
 .dithar-wm-icon:focus-visible {
   opacity: 1;

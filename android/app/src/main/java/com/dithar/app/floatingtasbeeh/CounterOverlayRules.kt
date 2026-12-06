@@ -34,6 +34,12 @@ object CounterOverlayRules {
         SELECT_DHIKR,
         /** «ذكر مخصص» or «الإعدادات»: the app opens, so the overlay steps aside. */
         OPEN_APP,
+        /**
+         * The app's «السبحة» tab (2026-12-04): show full-screen counting now, from any mode —
+         * starting the service if needed, expanding the pill, or leaving an already-open full
+         * screen exactly as it is (the one running instance is reused, never a second one).
+         */
+        ACTIVATE,
     }
 
     /**
@@ -48,6 +54,7 @@ object CounterOverlayRules {
         Event.MINIMIZE, Event.NOTIFICATION_MINIMIZE, Event.IDLE, Event.OPEN_APP -> if (mode == Mode.CLOSED) Mode.CLOSED else Mode.PILL
         Event.CLOSE, Event.NOTIFICATION_STOP -> Mode.CLOSED
         Event.SELECT_DHIKR -> mode
+        Event.ACTIVATE -> Mode.FULL
     }
 
     /** What lifting a finger in full-screen mode does. */

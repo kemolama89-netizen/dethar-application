@@ -20,7 +20,9 @@ export type AppRoute =
   /** Audio Adhkar — where an adhan-interrupted session's "Resume Adhkar" banner is. */
   | { kind: "audio" }
   /** One section's Audio Adhkar list: its playback, Play All, and resuming a Play All run. */
-  | { kind: "audio-list"; section: "morning" | "evening" | "misc" };
+  | { kind: "audio-list"; section: "morning" | "evening" | "misc" }
+  /** The Hifz daily reminder: «خطتي», today's plan. Opening it records nothing. */
+  | { kind: "hifz-plan" };
 
 /** A native route string as the app's route; null for anything it doesn't know (ignored). */
 export function parseAppRoute(route: string | null | undefined): AppRoute | null {
@@ -30,6 +32,7 @@ export function parseAppRoute(route: string | null | undefined): AppRoute | null
     case "prayer":
     case "tasbeeh":
     case "audio":
+    case "hifz-plan":
       return { kind: route };
     case "audio:morning":
     case "audio:evening":

@@ -169,6 +169,8 @@ export interface EnrichedHadith {
   /**
    * For a text longer than the widget draws: the widget shows this instead — the text's own opening,
    * word for word, cut at a clause and ending «…». The notification and the full card show it all.
+   * One exception (bukhari-1469): pieces of the text taken verbatim and in order, each cut marked «…»,
+   * because its opening alone doesn't reach the Prophet's words within the widget's length.
    */
   widgetPreviewAr?: string;
 }
@@ -482,9 +484,10 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
     ],
   }),
   hadith({
-    book: "bukhari", number: "1469", chapterAr: "كتاب الزكاة", chapterEn: "Book of Zakat", excerpt: true,
+    book: "bukhari", number: "1469", chapterAr: "كتاب الزكاة", chapterEn: "Book of Zakat",
     narratorAr: "أبو سعيد الخدري رضي الله عنه",
-    textAr: "عن أبي سعيد الخدري رضي الله عنه أن رسول الله صلى الله عليه وسلم قال: «ومن يستعفف يعفه الله، ومن يستغن يغنه الله، ومن يتصبر يصبره الله، وما أعطي أحد عطاء خيرًا وأوسع من الصبر»",
+    textAr: "عن أبي سعيد الخدري رضي الله عنه أن ناسا من الأنصار سألوا رسول الله صلى الله عليه وسلم فأعطاهم، ثم سألوه فأعطاهم، حتى نفد ما عنده فقال: «ما يكون عندي من خير فلن أدخره عنكم، ومن يستعفف يعفه الله، ومن يستغن يغنه الله، ومن يتصبر يصبره الله، وما أعطي أحد عطاء خيرًا وأوسع من الصبر»",
+    widgetPreviewAr: "عن أبي سعيد الخدري رضي الله عنه أن ناسا من الأنصار سألوا رسول الله صلى الله عليه وسلم… فقال: «… ومن يتصبر يصبره الله، وما أعطي أحد عطاء خيرًا وأوسع من الصبر»",
     meaningEn: "Whoever seeks to abstain (from asking), Allah makes him chaste; whoever seeks sufficiency, Allah makes him self-sufficient; whoever strives to be patient, Allah makes him patient. And no one has been given a gift better and more vast than patience.",
     grade: "sahih",
     comments: [
@@ -1317,11 +1320,11 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "bukhari", number: "2910", chapterAr: "كتاب الجهاد والسير", chapterEn: "Fighting for the Cause of Allah (Jihaad)", url: "https://sunnah.com/bukhari:2910",
     narratorAr: "جابر بن عبد الله رضي الله عنهما",
-    textAr: "\" إِنَّ هَذَا اخْتَرَطَ عَلَىَّ سَيْفِي وَأَنَا نَائِمٌ، فَاسْتَيْقَظْتُ وَهْوَ فِي يَدِهِ صَلْتًا \". فَقَالَ مَنْ يَمْنَعُكَ مِنِّي فَقُلْتُ \" اللَّهُ \". ثَلاَثًا وَلَمْ يُعَاقِبْهُ وَجَلَسَ.",
-    widgetPreviewAr: "\" إِنَّ هَذَا اخْتَرَطَ عَلَىَّ سَيْفِي وَأَنَا نَائِمٌ، فَاسْتَيْقَظْتُ وَهْوَ فِي يَدِهِ صَلْتًا \". فَقَالَ مَنْ يَمْنَعُكَ مِنِّي فَقُلْتُ \" اللَّهُ \" …",
+    textAr: "فَنَزَلَ رَسُولُ اللَّهِ صلى الله عليه وسلم تَحْتَ سَمُرَةٍ وَعَلَّقَ بِهَا سَيْفَهُ وَنِمْنَا نَوْمَةً، فَإِذَا رَسُولُ اللَّهِ صلى الله عليه وسلم يَدْعُونَا وَإِذَا عِنْدَهُ أَعْرَابِيٌّ فَقَالَ \" إِنَّ هَذَا اخْتَرَطَ عَلَىَّ سَيْفِي وَأَنَا نَائِمٌ، فَاسْتَيْقَظْتُ وَهْوَ فِي يَدِهِ صَلْتًا \". فَقَالَ مَنْ يَمْنَعُكَ مِنِّي فَقُلْتُ \" اللَّهُ \". ثَلاَثًا وَلَمْ يُعَاقِبْهُ وَجَلَسَ.",
+    widgetPreviewAr: "فَنَزَلَ رَسُولُ اللَّهِ صلى الله عليه وسلم تَحْتَ سَمُرَةٍ وَعَلَّقَ بِهَا سَيْفَهُ وَنِمْنَا نَوْمَةً …",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:2910, Book 56, Hadith 123)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:2910, Book 56, Hadith 123); context restored 2026-11-27 from hadith-api ara-bukhari 2910, checked against OpenITI Bukhari JK000110 no. 2753",
     comments: [],
   }),
   hadith({
@@ -1346,10 +1349,10 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "bukhari", number: "4959", chapterAr: "كتاب التفسير", chapterEn: "Prophetic Commentary on the Qur'an (Tafseer of the Prophet (pbuh))", url: "https://sunnah.com/bukhari:4959",
     narratorAr: "أنس بن مالك رضي الله عنه",
-    textAr: "النَّبِيُّ صلى الله عليه وسلم لأُبَىٍّ. \" إِنَّ اللَّهَ أَمَرَنِي أَنْ أَقْرَأَ عَلَيْكَ {لَمْ يَكُنِ الَّذِينَ كَفَرُوا} \". قَالَ وَسَمَّانِي قَالَ \" نَعَمْ \". فَبَكَى.",
+    textAr: "قَالَ النَّبِيُّ صلى الله عليه وسلم لأُبَىٍّ. \" إِنَّ اللَّهَ أَمَرَنِي أَنْ أَقْرَأَ عَلَيْكَ {لَمْ يَكُنِ الَّذِينَ كَفَرُوا} \". قَالَ وَسَمَّانِي قَالَ \" نَعَمْ \". فَبَكَى.",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:4959, Book 65, Hadith 481)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:4959, Book 65, Hadith 481); context restored 2026-11-27 from hadith-api ara-bukhari 4959, checked against OpenITI Bukhari JK000110 no. 4676",
     comments: [],
   }),
   hadith({
@@ -1392,20 +1395,21 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "bukhari", number: "6165", chapterAr: "كتاب الأدب", chapterEn: "Good Manners and Form (Al-Adab)", url: "https://sunnah.com/bukhari:6165",
     narratorAr: "أبو سعيد الخدري رضي الله عنه",
-    textAr: "يَا رَسُولَ اللَّهِ أَخْبِرْنِي عَنِ الْهِجْرَةِ. فَقَالَ \" وَيْحَكَ إِنَّ شَأْنَ الْهِجْرَةِ شَدِيدٌ، فَهَلْ لَكَ مِنْ إِبِلٍ \". قَالَ نَعَمْ. قَالَ \" فَهَلْ تُؤَدِّي صَدَقَتَهَا \". قَالَ نَعَمْ. قَالَ \" فَاعْمَلْ مِنْ وَرَاءِ الْبِحَارِ، فَإِنَّ اللَّهَ لَنْ يَتِرَكَ مِنْ عَمَلِكَ شَيْئًا \".",
-    widgetPreviewAr: "يَا رَسُولَ اللَّهِ أَخْبِرْنِي عَنِ الْهِجْرَةِ. فَقَالَ \" وَيْحَكَ إِنَّ شَأْنَ الْهِجْرَةِ شَدِيدٌ، فَهَلْ لَكَ مِنْ إِبِلٍ \". قَالَ نَعَمْ. قَالَ \" فَهَلْ تُؤَدِّي صَدَقَتَهَا \" …",
+    textAr: "أَنَّ أَعْرَابِيًّا قَالَ يَا رَسُولَ اللَّهِ أَخْبِرْنِي عَنِ الْهِجْرَةِ. فَقَالَ \" وَيْحَكَ إِنَّ شَأْنَ الْهِجْرَةِ شَدِيدٌ، فَهَلْ لَكَ مِنْ إِبِلٍ \". قَالَ نَعَمْ. قَالَ \" فَهَلْ تُؤَدِّي صَدَقَتَهَا \". قَالَ نَعَمْ. قَالَ \" فَاعْمَلْ مِنْ وَرَاءِ الْبِحَارِ، فَإِنَّ اللَّهَ لَنْ يَتِرَكَ مِنْ عَمَلِكَ شَيْئًا \".",
+    widgetPreviewAr: "أَنَّ أَعْرَابِيًّا قَالَ يَا رَسُولَ اللَّهِ أَخْبِرْنِي عَنِ الْهِجْرَةِ. فَقَالَ \" وَيْحَكَ إِنَّ شَأْنَ الْهِجْرَةِ شَدِيدٌ، فَهَلْ لَكَ مِنْ إِبِلٍ \". قَالَ نَعَمْ …",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:6165, Book 78, Hadith 191)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:6165, Book 78, Hadith 191); context restored 2026-11-27 from hadith-api ara-bukhari 6165, checked against OpenITI Bukhari JK000110 no. 5813",
     comments: [],
   }),
   hadith({
     book: "bukhari", number: "2586", chapterAr: "كتاب الهبة وفضلها والتحريض عليها", chapterEn: "Gifts", url: "https://sunnah.com/bukhari:2586",
     narratorAr: "النعمان بن بشير رضي الله عنهما",
-    textAr: "إِنِّي نَحَلْتُ ابْنِي هَذَا غُلاَمًا. فَقَالَ \" أَكُلَّ وَلَدِكَ نَحَلْتَ مِثْلَهُ \". قَالَ لاَ. قَالَ \" فَارْجِعْهُ \".",
+    textAr: "أَنَّ أَبَاهُ، أَتَى بِهِ إِلَى رَسُولِ اللَّهِ صلى الله عليه وسلم فَقَالَ إِنِّي نَحَلْتُ ابْنِي هَذَا غُلاَمًا. فَقَالَ \" أَكُلَّ وَلَدِكَ نَحَلْتَ مِثْلَهُ \". قَالَ لاَ. قَالَ \" فَارْجِعْهُ \".",
+    widgetPreviewAr: "أَنَّ أَبَاهُ، أَتَى بِهِ إِلَى رَسُولِ اللَّهِ صلى الله عليه وسلم فَقَالَ إِنِّي نَحَلْتُ ابْنِي هَذَا غُلاَمًا. فَقَالَ \" أَكُلَّ وَلَدِكَ نَحَلْتَ مِثْلَهُ \". قَالَ لاَ …",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:2586, Book 51, Hadith 20)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:2586, Book 51, Hadith 20); context restored 2026-11-27 from hadith-api ara-bukhari 2586, checked against OpenITI Bukhari JK000110 no. 2446",
     comments: [],
   }),
   hadith({
@@ -1421,21 +1425,21 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "bukhari", number: "2390", chapterAr: "كتاب فى الاستقراض", chapterEn: "Loans, Payment of Loans, Freezing of Property, Bankruptcy", url: "https://sunnah.com/bukhari:2390",
     narratorAr: "أبو هريرة رضي الله عنه",
-    textAr: "\" دَعُوهُ، فَإِنَّ لِصَاحِبِ الْحَقِّ مَقَالاً. وَاشْتَرُوا لَهُ بَعِيرًا، فَأَعْطُوهُ إِيَّاهُ \". وَقَالُوا لاَ نَجِدُ إِلاَّ أَفْضَلَ مِنْ سِنِّهِ. قَالَ \" اشْتَرُوهُ فَأَعْطُوهُ إِيَّاهُ، فَإِنَّ خَيْرَكُمْ أَحْسَنُكُمْ قَضَاءً \".",
-    widgetPreviewAr: "\" دَعُوهُ، فَإِنَّ لِصَاحِبِ الْحَقِّ مَقَالاً. وَاشْتَرُوا لَهُ بَعِيرًا، فَأَعْطُوهُ إِيَّاهُ \". وَقَالُوا لاَ نَجِدُ إِلاَّ أَفْضَلَ مِنْ سِنِّهِ …",
+    textAr: "أَنَّ رَجُلاً، تَقَاضَى رَسُولَ اللَّهِ صلى الله عليه وسلم، فَأَغْلَظَ لَهُ، فَهَمَّ أَصْحَابُهُ، فَقَالَ \" دَعُوهُ، فَإِنَّ لِصَاحِبِ الْحَقِّ مَقَالاً. وَاشْتَرُوا لَهُ بَعِيرًا، فَأَعْطُوهُ إِيَّاهُ \". وَقَالُوا لاَ نَجِدُ إِلاَّ أَفْضَلَ مِنْ سِنِّهِ. قَالَ \" اشْتَرُوهُ فَأَعْطُوهُ إِيَّاهُ، فَإِنَّ خَيْرَكُمْ أَحْسَنُكُمْ قَضَاءً \".",
+    widgetPreviewAr: "أَنَّ رَجُلاً، تَقَاضَى رَسُولَ اللَّهِ صلى الله عليه وسلم، فَأَغْلَظَ لَهُ، فَهَمَّ أَصْحَابُهُ …",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:2390, Book 43, Hadith 6)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:2390, Book 43, Hadith 6); context restored 2026-11-27 from hadith-api ara-bukhari 2390, checked against OpenITI Bukhari JK000110 no. 2260",
     comments: [],
   }),
   hadith({
     book: "bukhari", number: "2885", chapterAr: "كتاب الجهاد والسير", chapterEn: "Fighting for the Cause of Allah (Jihaad)", url: "https://sunnah.com/bukhari:2885",
     narratorAr: "عائشة رضي الله عنها",
-    textAr: "\" لَيْتَ رَجُلاً مِنْ أَصْحَابِي صَالِحًا يَحْرُسُنِي اللَّيْلَةَ \". إِذْ سَمِعْنَا صَوْتَ سِلاَحٍ فَقَالَ \" مَنْ هَذَا \". فَقَالَ أَنَا سَعْدُ بْنُ أَبِي وَقَّاصٍ، جِئْتُ لأَحْرُسَكَ. وَنَامَ النَّبِيُّ صلى الله عليه وسلم.",
-    widgetPreviewAr: "\" لَيْتَ رَجُلاً مِنْ أَصْحَابِي صَالِحًا يَحْرُسُنِي اللَّيْلَةَ \". إِذْ سَمِعْنَا صَوْتَ سِلاَحٍ فَقَالَ \" مَنْ هَذَا \". فَقَالَ أَنَا سَعْدُ بْنُ أَبِي وَقَّاصٍ، جِئْتُ لأَحْرُسَكَ …",
+    textAr: "كَانَ النَّبِيُّ صلى الله عليه وسلم سَهِرَ فَلَمَّا قَدِمَ الْمَدِينَةَ قَالَ \" لَيْتَ رَجُلاً مِنْ أَصْحَابِي صَالِحًا يَحْرُسُنِي اللَّيْلَةَ \". إِذْ سَمِعْنَا صَوْتَ سِلاَحٍ فَقَالَ \" مَنْ هَذَا \". فَقَالَ أَنَا سَعْدُ بْنُ أَبِي وَقَّاصٍ، جِئْتُ لأَحْرُسَكَ. وَنَامَ النَّبِيُّ صلى الله عليه وسلم.",
+    widgetPreviewAr: "كَانَ النَّبِيُّ صلى الله عليه وسلم سَهِرَ فَلَمَّا قَدِمَ الْمَدِينَةَ قَالَ \" لَيْتَ رَجُلاً مِنْ أَصْحَابِي صَالِحًا يَحْرُسُنِي اللَّيْلَةَ \" …",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:2885, Book 56, Hadith 100)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:2885, Book 56, Hadith 100); context restored 2026-11-27 from hadith-api ara-bukhari 2885, checked against OpenITI Bukhari JK000110 no. 2729",
     comments: [],
   }),
   hadith({
@@ -1451,21 +1455,21 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "bukhari", number: "5684", chapterAr: "كتاب الطب", chapterEn: "Medicine", url: "https://sunnah.com/bukhari:5684",
     narratorAr: "أبو سعيد الخدري رضي الله عنه",
-    textAr: "أَخِي يَشْتَكِي بَطْنَهُ. فَقَالَ \" اسْقِهِ عَسَلاً \". ثُمَّ أَتَى الثَّانِيَةَ فَقَالَ \" اسْقِهِ عَسَلاً \". ثُمَّ أَتَاهُ فَقَالَ فَعَلْتُ. فَقَالَ \" صَدَقَ اللَّهُ، وَكَذَبَ بَطْنُ أَخِيكَ، اسْقِهِ عَسَلاً \". فَسَقَاهُ فَبَرَأَ.",
-    widgetPreviewAr: "أَخِي يَشْتَكِي بَطْنَهُ. فَقَالَ \" اسْقِهِ عَسَلاً \". ثُمَّ أَتَى الثَّانِيَةَ فَقَالَ \" اسْقِهِ عَسَلاً \". ثُمَّ أَتَاهُ فَقَالَ فَعَلْتُ …",
+    textAr: "أَنَّ رَجُلاً، أَتَى النَّبِيَّ صلى الله عليه وسلم فَقَالَ أَخِي يَشْتَكِي بَطْنَهُ. فَقَالَ \" اسْقِهِ عَسَلاً \". ثُمَّ أَتَى الثَّانِيَةَ فَقَالَ \" اسْقِهِ عَسَلاً \". ثُمَّ أَتَاهُ فَقَالَ فَعَلْتُ. فَقَالَ \" صَدَقَ اللَّهُ، وَكَذَبَ بَطْنُ أَخِيكَ، اسْقِهِ عَسَلاً \". فَسَقَاهُ فَبَرَأَ.",
+    widgetPreviewAr: "أَنَّ رَجُلاً، أَتَى النَّبِيَّ صلى الله عليه وسلم فَقَالَ أَخِي يَشْتَكِي بَطْنَهُ. فَقَالَ \" اسْقِهِ عَسَلاً \". ثُمَّ أَتَى الثَّانِيَةَ فَقَالَ \" اسْقِهِ عَسَلاً \" …",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:5684, Book 76, Hadith 7)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:5684, Book 76, Hadith 7); context restored 2026-11-27 from hadith-api ara-bukhari 5684, checked against OpenITI Bukhari JK000110 no. 5360",
     comments: [],
   }),
   hadith({
     book: "bukhari", number: "5823", chapterAr: "كتاب اللباس", chapterEn: "Dress", url: "https://sunnah.com/bukhari:5823",
     narratorAr: "أم خالد بنت خالد رضي الله عنها",
-    textAr: "\" مَنْ تَرَوْنَ نَكْسُو هَذِهِ \". فَسَكَتَ الْقَوْمُ قَالَ \" ائْتُونِي بِأُمِّ خَالِدٍ \". فَأُتِيَ بِهَا تُحْمَلُ فَأَخَذَ الْخَمِيصَةَ بِيَدِهِ فَأَلْبَسَهَا وَقَالَ \" أَبْلِي وَأَخْلِقِي \". وَكَانَ فِيهَا عَلَمٌ أَخْضَرُ أَوْ أَصْفَرُ فَقَالَ \" يَا أُمَّ خَالِدٍ هَذَا سَنَاهْ \". وَسَنَاهْ بِالْحَبَشِيَّةِ حَسَنٌ.",
-    widgetPreviewAr: "\" مَنْ تَرَوْنَ نَكْسُو هَذِهِ \". فَسَكَتَ الْقَوْمُ قَالَ \" ائْتُونِي بِأُمِّ خَالِدٍ \" …",
+    textAr: "أُتِيَ النَّبِيُّ صلى الله عليه وسلم بِثِيَابٍ فِيهَا خَمِيصَةٌ سَوْدَاءُ صَغِيرَةٌ فَقَالَ \" مَنْ تَرَوْنَ نَكْسُو هَذِهِ \". فَسَكَتَ الْقَوْمُ قَالَ \" ائْتُونِي بِأُمِّ خَالِدٍ \". فَأُتِيَ بِهَا تُحْمَلُ فَأَخَذَ الْخَمِيصَةَ بِيَدِهِ فَأَلْبَسَهَا وَقَالَ \" أَبْلِي وَأَخْلِقِي \". وَكَانَ فِيهَا عَلَمٌ أَخْضَرُ أَوْ أَصْفَرُ فَقَالَ \" يَا أُمَّ خَالِدٍ هَذَا سَنَاهْ \". وَسَنَاهْ بِالْحَبَشِيَّةِ حَسَنٌ.",
+    widgetPreviewAr: "أُتِيَ النَّبِيُّ صلى الله عليه وسلم بِثِيَابٍ فِيهَا خَمِيصَةٌ سَوْدَاءُ صَغِيرَةٌ فَقَالَ \" مَنْ تَرَوْنَ نَكْسُو هَذِهِ \". فَسَكَتَ الْقَوْمُ قَالَ \" ائْتُونِي بِأُمِّ خَالِدٍ \" …",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:5823, Book 77, Hadith 40)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:5823, Book 77, Hadith 40); context restored 2026-11-27 from hadith-api ara-bukhari 5823, checked against OpenITI Bukhari JK000110 no. 5485",
     comments: [],
   }),
   hadith({
@@ -1481,11 +1485,10 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "bukhari", number: "6777", chapterAr: "كتاب الحدود", chapterEn: "Limits and Punishments set by Allah (Hudood)", url: "https://sunnah.com/bukhari:6777",
     narratorAr: "أبو هريرة رضي الله عنه",
-    textAr: "\" اضْرِبُوهُ \". قَالَ أَبُو هُرَيْرَةَ فَمِنَّا الضَّارِبُ بِيَدِهِ، وَالضَّارِبُ بِنَعْلِهِ، وَالضَّارِبُ بِثَوْبِهِ، فَلَمَّا انْصَرَفَ قَالَ بَعْضُ الْقَوْمِ أَخْزَاكَ اللَّهُ. قَالَ \" لاَ تَقُولُوا هَكَذَا لاَ تُعِينُوا عَلَيْهِ الشَّيْطَانَ \".",
-    widgetPreviewAr: "\" اضْرِبُوهُ \". قَالَ أَبُو هُرَيْرَةَ فَمِنَّا الضَّارِبُ بِيَدِهِ، وَالضَّارِبُ بِنَعْلِهِ، وَالضَّارِبُ بِثَوْبِهِ، فَلَمَّا انْصَرَفَ قَالَ بَعْضُ الْقَوْمِ أَخْزَاكَ اللَّهُ …",
+    textAr: "أُتِيَ النَّبِيُّ صلى الله عليه وسلم بِرَجُلٍ قَدْ شَرِبَ قَالَ \" اضْرِبُوهُ \". قَالَ أَبُو هُرَيْرَةَ فَمِنَّا الضَّارِبُ بِيَدِهِ، وَالضَّارِبُ بِنَعْلِهِ، وَالضَّارِبُ بِثَوْبِهِ، فَلَمَّا انْصَرَفَ قَالَ بَعْضُ الْقَوْمِ أَخْزَاكَ اللَّهُ. قَالَ \" لاَ تَقُولُوا هَكَذَا لاَ تُعِينُوا عَلَيْهِ الشَّيْطَانَ \".",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:6777, Book 86, Hadith 6)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:6777, Book 86, Hadith 6); context restored 2026-11-27 from hadith-api ara-bukhari 6777, checked against OpenITI Bukhari JK000110 no. 6395",
     comments: [],
   }),
   hadith({
@@ -1501,11 +1504,11 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "bukhari", number: "5305", chapterAr: "كتاب الطلاق", chapterEn: "Divorce", url: "https://sunnah.com/bukhari:5305",
     narratorAr: "أبو هريرة رضي الله عنه",
-    textAr: "يَا رَسُولَ اللَّهِ وُلِدَ لِي غُلاَمٌ أَسْوَدُ. فَقَالَ \" هَلْ لَكَ مِنْ إِبِلٍ \". قَالَ نَعَمْ. قَالَ \" مَا أَلْوَانُهَا \". قَالَ حُمْرٌ. قَالَ \" هَلْ فِيهَا مِنْ أَوْرَقَ \". قَالَ نَعَمْ. قَالَ \" فَأَنَّى ذَلِكَ \". قَالَ لَعَلَّهُ نَزَعَهُ عِرْقٌ. قَالَ \" فَلَعَلَّ ابْنَكَ هَذَا نَزَعَهُ \".",
-    widgetPreviewAr: "يَا رَسُولَ اللَّهِ وُلِدَ لِي غُلاَمٌ أَسْوَدُ. فَقَالَ \" هَلْ لَكَ مِنْ إِبِلٍ \". قَالَ نَعَمْ. قَالَ \" مَا أَلْوَانُهَا \". قَالَ حُمْرٌ. قَالَ \" هَلْ فِيهَا مِنْ أَوْرَقَ \" …",
+    textAr: "أَنَّ رَجُلاً، أَتَى النَّبِيَّ صلى الله عليه وسلم فَقَالَ يَا رَسُولَ اللَّهِ وُلِدَ لِي غُلاَمٌ أَسْوَدُ. فَقَالَ \" هَلْ لَكَ مِنْ إِبِلٍ \". قَالَ نَعَمْ. قَالَ \" مَا أَلْوَانُهَا \". قَالَ حُمْرٌ. قَالَ \" هَلْ فِيهَا مِنْ أَوْرَقَ \". قَالَ نَعَمْ. قَالَ \" فَأَنَّى ذَلِكَ \". قَالَ لَعَلَّهُ نَزَعَهُ عِرْقٌ. قَالَ \" فَلَعَلَّ ابْنَكَ هَذَا نَزَعَهُ \".",
+    widgetPreviewAr: "أَنَّ رَجُلاً، أَتَى النَّبِيَّ صلى الله عليه وسلم فَقَالَ يَا رَسُولَ اللَّهِ وُلِدَ لِي غُلاَمٌ أَسْوَدُ. فَقَالَ \" هَلْ لَكَ مِنْ إِبِلٍ \". قَالَ نَعَمْ. قَالَ \" مَا أَلْوَانُهَا \" …",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:5305, Book 68, Hadith 54)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:5305, Book 68, Hadith 54); context restored 2026-11-27 from hadith-api ara-bukhari 5305, checked against OpenITI Bukhari JK000110 no. 4999",
     comments: [],
   }),
   hadith({
@@ -1550,11 +1553,11 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "bukhari", number: "1337", chapterAr: "كتاب الجنائز", chapterEn: "Funerals (Al-Janaa'iz)", url: "https://sunnah.com/bukhari:1337",
     narratorAr: "أبو هريرة رضي الله عنه",
-    textAr: "\" مَا فَعَلَ ذَلِكَ الإِنْسَانُ \". قَالُوا مَاتَ يَا رَسُولَ اللَّهِ. قَالَ \" أَفَلاَ آذَنْتُمُونِي \". فَقَالُوا إِنَّهُ كَانَ كَذَا وَكَذَا قِصَّتَهُ. قَالَ فَحَقَرُوا شَأْنَهُ. قَالَ \" فَدُلُّونِي عَلَى قَبْرِهِ \". فَأَتَى قَبْرَهُ فَصَلَّى عَلَيْهِ.",
-    widgetPreviewAr: "\" مَا فَعَلَ ذَلِكَ الإِنْسَانُ \". قَالُوا مَاتَ يَا رَسُولَ اللَّهِ. قَالَ \" أَفَلاَ آذَنْتُمُونِي \". فَقَالُوا إِنَّهُ كَانَ كَذَا وَكَذَا قِصَّتَهُ. قَالَ فَحَقَرُوا شَأْنَهُ …",
+    textAr: "أَنَّ أَسْوَدَ ـ رَجُلاً أَوِ امْرَأَةً ـ كَانَ يَقُمُّ الْمَسْجِدَ فَمَاتَ، وَلَمْ يَعْلَمِ النَّبِيُّ صلى الله عليه وسلم بِمَوْتِهِ فَذَكَرَهُ ذَاتَ يَوْمٍ فَقَالَ \" مَا فَعَلَ ذَلِكَ الإِنْسَانُ \". قَالُوا مَاتَ يَا رَسُولَ اللَّهِ. قَالَ \" أَفَلاَ آذَنْتُمُونِي \". فَقَالُوا إِنَّهُ كَانَ كَذَا وَكَذَا قِصَّتَهُ. قَالَ فَحَقَرُوا شَأْنَهُ. قَالَ \" فَدُلُّونِي عَلَى قَبْرِهِ \". فَأَتَى قَبْرَهُ فَصَلَّى عَلَيْهِ.",
+    widgetPreviewAr: "أَنَّ أَسْوَدَ ـ رَجُلاً أَوِ امْرَأَةً ـ كَانَ يَقُمُّ الْمَسْجِدَ فَمَاتَ …",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:1337, Book 23, Hadith 92)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (bukhari:1337, Book 23, Hadith 92); context restored 2026-11-27 from hadith-api ara-bukhari 1337, checked against OpenITI Bukhari JK000110 no. 1272",
     comments: [],
   }),
   hadith({
@@ -1570,10 +1573,11 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "muslim", number: "2021", chapterAr: "كتاب الأشربة", chapterEn: "The Book of Drinks", url: "https://sunnah.com/muslim:2021",
     narratorAr: "سلمة بن الأكوع رضي الله عنه",
-    textAr: "\" كُلْ بِيَمِينِكَ \" . قَالَ لاَ أَسْتَطِيعُ قَالَ \" لاَ اسْتَطَعْتَ \" . مَا مَنَعَهُ إِلاَّ الْكِبْرُ . قَالَ فَمَا رَفَعَهَا إِلَى فِيهِ .",
+    textAr: "أَنَّ رَجُلاً أَكَلَ عِنْدَ رَسُولِ اللَّهِ صلى الله عليه وسلم بِشِمَالِهِ فَقَالَ \" كُلْ بِيَمِينِكَ \" . قَالَ لاَ أَسْتَطِيعُ قَالَ \" لاَ اسْتَطَعْتَ \" . مَا مَنَعَهُ إِلاَّ الْكِبْرُ . قَالَ فَمَا رَفَعَهَا إِلَى فِيهِ .",
+    widgetPreviewAr: "أَنَّ رَجُلاً أَكَلَ عِنْدَ رَسُولِ اللَّهِ صلى الله عليه وسلم بِشِمَالِهِ فَقَالَ \" كُلْ بِيَمِينِكَ \" . قَالَ لاَ أَسْتَطِيعُ قَالَ \" لاَ اسْتَطَعْتَ \" . مَا مَنَعَهُ إِلاَّ الْكِبْرُ …",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (muslim:2021, Book 36, Hadith 142)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (muslim:2021, Book 36, Hadith 142); context restored 2026-11-27 from hadith-api ara-muslim 2021, checked against OpenITI Muslim JK000109 no. 2021",
     comments: [],
   }),
   hadith({
@@ -1588,10 +1592,10 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "muslim", number: "1888", chapterAr: "كتاب الإمارة", chapterEn: "The Book on Government", url: "https://sunnah.com/muslim:1888a",
     narratorAr: "أبو سعيد الخدري رضي الله عنه",
-    textAr: "أَىُّ النَّاسِ أَفْضَلُ فَقَالَ \" رَجُلٌ يُجَاهِدُ فِي سَبِيلِ اللَّهِ بِمَالِهِ وَنَفْسِهِ \" قَالَ ثُمَّ مَنْ قَالَ \" مُؤْمِنٌ فِي شِعْبٍ مِنَ الشِّعَابِ يَعْبُدُ اللَّهَ رَبَّهُ وَيَدَعُ النَّاسَ مِنْ شَرِّهِ \" .",
+    textAr: "أَنَّ رَجُلاً، أَتَى النَّبِيَّ صلى الله عليه وسلم فَقَالَ أَىُّ النَّاسِ أَفْضَلُ فَقَالَ \" رَجُلٌ يُجَاهِدُ فِي سَبِيلِ اللَّهِ بِمَالِهِ وَنَفْسِهِ \" قَالَ ثُمَّ مَنْ قَالَ \" مُؤْمِنٌ فِي شِعْبٍ مِنَ الشِّعَابِ يَعْبُدُ اللَّهَ رَبَّهُ وَيَدَعُ النَّاسَ مِنْ شَرِّهِ \" .",
     meaningEn: "",
     grade: "sahih", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (muslim:1888a, Book 33, Hadith 182)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (muslim:1888a, Book 33, Hadith 182); context restored 2026-11-27 from hadith-api ara-muslim 1888, checked against OpenITI Muslim JK000109 no. 1888",
     comments: [],
   }),
   hadith({
@@ -1617,10 +1621,11 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "ibnmajah", number: "202", chapterAr: "كتاب المقدمة", chapterEn: "The Book of the Sunnah", url: "https://sunnah.com/ibnmajah:202",
     narratorAr: "أبو الدرداء رضي الله عنه",
-    textAr: "\" مِنْ شَأْنِهِ أَنْ يَغْفِرَ ذَنْبًا وَيُفَرِّجَ كَرْبًا وَيَرْفَعَ قَوْمًا وَيَخْفِضَ آخَرِينَ \" .",
+    textAr: "عَنِ النَّبِيِّ ـ صلى الله عليه وسلم ـ فِي قَوْلِهِ تَعَالَى {كُلَّ يَوْمٍ هُوَ فِي شَأْنٍ} . قَالَ \" مِنْ شَأْنِهِ أَنْ يَغْفِرَ ذَنْبًا وَيُفَرِّجَ كَرْبًا وَيَرْفَعَ قَوْمًا وَيَخْفِضَ آخَرِينَ \" .",
+    widgetPreviewAr: "عَنِ النَّبِيِّ ـ صلى الله عليه وسلم ـ فِي قَوْلِهِ تَعَالَى {كُلَّ يَوْمٍ هُوَ فِي شَأْنٍ} …",
     meaningEn: "",
     grade: "hasan", gradedByAr: "الألباني", gradedByEn: "al-Albani", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (ibnmajah:202, Book 1, Hadith 202); dataset grade: Hasan (Darussalam); graders in hadith-api: Al-Albani: Hasan; Muhammad Fouad Abd al-Baqi: Hasan; Zubair Ali Zai: Hasan",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (ibnmajah:202, Book 1, Hadith 202); dataset grade: Hasan (Darussalam); graders in hadith-api: Al-Albani: Hasan; Muhammad Fouad Abd al-Baqi: Hasan; Zubair Ali Zai: Hasan; context restored 2026-11-27 from hadith-api ara-ibnmajah 202, checked against OpenITI Ibn Maja JK000141 no. 202",
     comments: [],
   }),
   hadith({
@@ -1646,11 +1651,10 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "ibnmajah", number: "3845", chapterAr: "كتاب الدعاء", chapterEn: "Supplication", url: "https://sunnah.com/ibnmajah:3845",
     narratorAr: "طارق، والد سعد بن طارق الأشجعي رضي الله عنه",
-    textAr: "يَا رَسُولَ اللَّهِ كَيْفَ أَقُولُ حِينَ أَسْأَلُ رَبِّي قَالَ \" قُلِ اللَّهُمَّ اغْفِرْ لِي وَارْحَمْنِي وَعَافِنِي وَارْزُقْنِي \" . وَجَمَعَ أَصَابِعَهُ الأَرْبَعَ إِلاَّ الإِبْهَامَ \" فَإِنَّ هَؤُلاَءِ يَجْمَعْنَ لَكَ دِينَكَ وَدُنْيَاكَ \" .",
-    widgetPreviewAr: "يَا رَسُولَ اللَّهِ كَيْفَ أَقُولُ حِينَ أَسْأَلُ رَبِّي قَالَ \" قُلِ اللَّهُمَّ اغْفِرْ لِي وَارْحَمْنِي وَعَافِنِي وَارْزُقْنِي \" …",
+    textAr: "أَنَّهُ سَمِعَ النَّبِيَّ ـ صلى الله عليه وسلم ـ وَقَدْ أَتَاهُ رَجُلٌ فَقَالَ يَا رَسُولَ اللَّهِ كَيْفَ أَقُولُ حِينَ أَسْأَلُ رَبِّي قَالَ \" قُلِ اللَّهُمَّ اغْفِرْ لِي وَارْحَمْنِي وَعَافِنِي وَارْزُقْنِي \" . وَجَمَعَ أَصَابِعَهُ الأَرْبَعَ إِلاَّ الإِبْهَامَ \" فَإِنَّ هَؤُلاَءِ يَجْمَعْنَ لَكَ دِينَكَ وَدُنْيَاكَ \" .",
     meaningEn: "",
     grade: "sahih", gradedByAr: "الألباني", gradedByEn: "al-Albani", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (ibnmajah:3845, Book 34, Hadith 19); dataset grade: Sahih (Darussalam); graders in hadith-api: Al-Albani: Sahih; Muhammad Fouad Abd al-Baqi: Sahih; Shuaib Al Arnaut: Sahih; Zubair Ali Zai: Sahih Muslim",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (ibnmajah:3845, Book 34, Hadith 19); dataset grade: Sahih (Darussalam); graders in hadith-api: Al-Albani: Sahih; Muhammad Fouad Abd al-Baqi: Sahih; Shuaib Al Arnaut: Sahih; Zubair Ali Zai: Sahih Muslim; context restored 2026-11-27 from hadith-api ara-ibnmajah 3845, checked against OpenITI Ibn Maja JK000141 no. 3845",
     comments: [],
   }),
   hadith({
@@ -1685,10 +1689,11 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "nasai", number: "3104", chapterAr: "كتاب الجهاد", chapterEn: "The Book of Jihad", url: "https://sunnah.com/nasai:3104",
     narratorAr: "جاهمة السلمي رضي الله عنه",
-    textAr: "يَا رَسُولَ اللَّهِ أَرَدْتُ أَنْ أَغْزُوَ وَقَدْ جِئْتُ أَسْتَشِيرُكَ . فَقَالَ \" هَلْ لَكَ مِنْ أُمٍّ \" . قَالَ نَعَمْ . قَالَ \" فَالْزَمْهَا فَإِنَّ الْجَنَّةَ تَحْتَ رِجْلَيْهَا \" .",
+    textAr: "أَنَّ جَاهِمَةَ، جَاءَ إِلَى النَّبِيِّ صلى الله عليه وسلم فَقَالَ يَا رَسُولَ اللَّهِ أَرَدْتُ أَنْ أَغْزُوَ وَقَدْ جِئْتُ أَسْتَشِيرُكَ . فَقَالَ \" هَلْ لَكَ مِنْ أُمٍّ \" . قَالَ نَعَمْ . قَالَ \" فَالْزَمْهَا فَإِنَّ الْجَنَّةَ تَحْتَ رِجْلَيْهَا \" .",
+    widgetPreviewAr: "أَنَّ جَاهِمَةَ، جَاءَ إِلَى النَّبِيِّ صلى الله عليه وسلم فَقَالَ يَا رَسُولَ اللَّهِ أَرَدْتُ أَنْ أَغْزُوَ وَقَدْ جِئْتُ أَسْتَشِيرُكَ . فَقَالَ \" هَلْ لَكَ مِنْ أُمٍّ \" . قَالَ نَعَمْ …",
     meaningEn: "",
     grade: "hasan-sahih", gradedByAr: "الألباني", gradedByEn: "al-Albani", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (nasai:3104, Book 25, Hadith 20); dataset grade: Sahih (Darussalam); graders in hadith-api: Abu Ghuddah: Hasan Sahih; Al-Albani: Hasan Sahih; Zubair Ali Zai: Isnaad Sahih",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (nasai:3104, Book 25, Hadith 20); dataset grade: Sahih (Darussalam); graders in hadith-api: Abu Ghuddah: Hasan Sahih; Al-Albani: Hasan Sahih; Zubair Ali Zai: Isnaad Sahih; context restored 2026-11-27 from hadith-api ara-nasai 3104, checked against OpenITI Nasa'i JK000130 no. 3104",
     comments: [],
   }),
   hadith({
@@ -1734,29 +1739,30 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "abudawud", number: "5187", chapterAr: "كتاب الأدب", chapterEn: "General Behavior (Kitab Al-Adab)", url: "https://sunnah.com/abudawud:5187",
     narratorAr: "جابر بن عبد الله رضي الله عنهما",
-    textAr: "\" مَنْ هَذَا \" . قُلْتُ أَنَا . قَالَ \" أَنَا أَنَا \" . كَأَنَّهُ كَرِهَهُ .",
+    textAr: "أَنَّهُ ذَهَبَ إِلَى النَّبِيِّ صلى الله عليه وسلم فِي دَيْنِ أَبِيهِ فَدَقَقْتُ الْبَابَ فَقَالَ \" مَنْ هَذَا \" . قُلْتُ أَنَا . قَالَ \" أَنَا أَنَا \" . كَأَنَّهُ كَرِهَهُ .",
     meaningEn: "",
     grade: "sahih", gradedByAr: "الألباني", gradedByEn: "al-Albani", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (abudawud:5187, Book 43, Hadith 415); dataset grade: Sahih (Al-Albani); graders in hadith-api: Al-Albani: Sahih; Muhammad Muhyi Al-Din Abdul Hamid: Sahih; Shuaib Al Arnaut: Sahih; Zubair Ali Zai: Sahih Bukhari (6250) Sahih Muslim (2155)",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (abudawud:5187, Book 43, Hadith 415); dataset grade: Sahih (Al-Albani); graders in hadith-api: Al-Albani: Sahih; Muhammad Muhyi Al-Din Abdul Hamid: Sahih; Shuaib Al Arnaut: Sahih; Zubair Ali Zai: Sahih Bukhari (6250) Sahih Muslim (2155); context restored 2026-11-27 from hadith-api ara-abudawud 5187, checked against OpenITI Abu Dawud JK000142 no. 5187",
     comments: [],
   }),
   hadith({
     book: "abudawud", number: "2530", chapterAr: "كتاب الجهاد", chapterEn: "Jihad (Kitab Al-Jihad)", url: "https://sunnah.com/abudawud:2530",
     narratorAr: "أبو سعيد الخدري رضي الله عنه",
-    textAr: "\" هَلْ لَكَ أَحَدٌ بِالْيَمَنِ \" . قَالَ : أَبَوَاىَ . قَالَ : \" أَذِنَا لَكَ \" . قَالَ : لاَ . قَالَ : \" ارْجِعْ إِلَيْهِمَا فَاسْتَأْذِنْهُمَا، فَإِنْ أَذِنَا لَكَ فَجَاهِدْ، وَإِلاَّ فَبِرَّهُمَا \" .",
-    widgetPreviewAr: "\" هَلْ لَكَ أَحَدٌ بِالْيَمَنِ \" . قَالَ : أَبَوَاىَ . قَالَ : \" أَذِنَا لَكَ \" . قَالَ : لاَ …",
+    textAr: "أَنَّ رَجُلاً، هَاجَرَ إِلَى رَسُولِ اللَّهِ صلى الله عليه وسلم مِنَ الْيَمَنِ، فَقَالَ : \" هَلْ لَكَ أَحَدٌ بِالْيَمَنِ \" . قَالَ : أَبَوَاىَ . قَالَ : \" أَذِنَا لَكَ \" . قَالَ : لاَ . قَالَ : \" ارْجِعْ إِلَيْهِمَا فَاسْتَأْذِنْهُمَا، فَإِنْ أَذِنَا لَكَ فَجَاهِدْ، وَإِلاَّ فَبِرَّهُمَا \" .",
+    widgetPreviewAr: "أَنَّ رَجُلاً، هَاجَرَ إِلَى رَسُولِ اللَّهِ صلى الله عليه وسلم مِنَ الْيَمَنِ، فَقَالَ : \" هَلْ لَكَ أَحَدٌ بِالْيَمَنِ \" . قَالَ : أَبَوَاىَ . قَالَ : \" أَذِنَا لَكَ \" . قَالَ : لاَ …",
     meaningEn: "",
     grade: "sahih", gradedByAr: "الألباني", gradedByEn: "al-Albani", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (abudawud:2530, Book 15, Hadith 54); dataset grade: Sahih (Al-Albani); graders in hadith-api: Al-Albani: Sahih; Muhammad Muhyi Al-Din Abdul Hamid: Sahih; Zubair Ali Zai: Isnaad Hasan",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (abudawud:2530, Book 15, Hadith 54); dataset grade: Sahih (Al-Albani); graders in hadith-api: Al-Albani: Sahih; Muhammad Muhyi Al-Din Abdul Hamid: Sahih; Zubair Ali Zai: Isnaad Hasan; context restored 2026-11-27 from hadith-api ara-abudawud 2530, checked against OpenITI Abu Dawud JK000142 no. 2530",
     comments: [],
   }),
   hadith({
     book: "abudawud", number: "3450", chapterAr: "كتاب الإجارة", chapterEn: "Wages (Kitab Al-Ijarah)", url: "https://sunnah.com/abudawud:3450",
     narratorAr: "أبو هريرة رضي الله عنه",
-    textAr: "يَا رَسُولَ اللَّهِ سَعِّرْ . فَقَالَ \" بَلْ أَدْعُو \" . ثُمَّ جَاءَهُ رَجُلٌ فَقَالَ يَا رَسُولَ اللَّهِ سَعِّرْ فَقَالَ \" بَلِ اللَّهُ يَخْفِضُ وَيَرْفَعُ وَإِنِّي لأَرْجُو أَنْ أَلْقَى اللَّهَ وَلَيْسَ لأَحَدٍ عِنْدِي مَظْلَمَةٌ \" .",
+    textAr: "أَنَّ رَجُلاً، جَاءَ فَقَالَ يَا رَسُولَ اللَّهِ سَعِّرْ . فَقَالَ \" بَلْ أَدْعُو \" . ثُمَّ جَاءَهُ رَجُلٌ فَقَالَ يَا رَسُولَ اللَّهِ سَعِّرْ فَقَالَ \" بَلِ اللَّهُ يَخْفِضُ وَيَرْفَعُ وَإِنِّي لأَرْجُو أَنْ أَلْقَى اللَّهَ وَلَيْسَ لأَحَدٍ عِنْدِي مَظْلَمَةٌ \" .",
+    widgetPreviewAr: "أَنَّ رَجُلاً، جَاءَ فَقَالَ يَا رَسُولَ اللَّهِ سَعِّرْ . فَقَالَ \" بَلْ أَدْعُو \" …",
     meaningEn: "",
     grade: "sahih", gradedByAr: "الألباني", gradedByEn: "al-Albani", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (abudawud:3450, Book 24, Hadith 35); dataset grade: Sahih (Al-Albani); graders in hadith-api: Al-Albani: Sahih; Muhammad Muhyi Al-Din Abdul Hamid: Sahih; Shuaib Al Arnaut: Sahih; Zubair Ali Zai: Isnaad Sahih",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (abudawud:3450, Book 24, Hadith 35); dataset grade: Sahih (Al-Albani); graders in hadith-api: Al-Albani: Sahih; Muhammad Muhyi Al-Din Abdul Hamid: Sahih; Shuaib Al Arnaut: Sahih; Zubair Ali Zai: Isnaad Sahih; context restored 2026-11-27 from hadith-api ara-abudawud 3450, checked against OpenITI Abu Dawud JK000142 no. 3450",
     comments: [],
   }),
   hadith({
@@ -1772,11 +1778,11 @@ export const ENRICHED_HADITHS: readonly EnrichedHadith[] = [
   hadith({
     book: "abudawud", number: "5125", chapterAr: "كتاب الأدب", chapterEn: "General Behavior (Kitab Al-Adab)", url: "https://sunnah.com/abudawud:5125",
     narratorAr: "أنس بن مالك رضي الله عنه",
-    textAr: "يَا رَسُولَ اللَّهِ إِنِّي لأُحِبُّ هَذَا . فَقَالَ لَهُ النَّبِيُّ صلى الله عليه وسلم \" أَعْلَمْتَهُ \" . قَالَ لاَ قَالَ \" أَعْلِمْهُ \" . قَالَ فَلَحِقَهُ فَقَالَ إِنِّي أُحِبُّكَ فِي اللَّهِ . فَقَالَ أَحَبَّكَ الَّذِي أَحْبَبْتَنِي لَهُ .",
-    widgetPreviewAr: "يَا رَسُولَ اللَّهِ إِنِّي لأُحِبُّ هَذَا . فَقَالَ لَهُ النَّبِيُّ صلى الله عليه وسلم \" أَعْلَمْتَهُ \" . قَالَ لاَ قَالَ \" أَعْلِمْهُ \" …",
+    textAr: "أَنَّ رَجُلاً، كَانَ عِنْدَ النَّبِيِّ صلى الله عليه وسلم فَمَرَّ بِهِ رَجُلٌ فَقَالَ يَا رَسُولَ اللَّهِ إِنِّي لأُحِبُّ هَذَا . فَقَالَ لَهُ النَّبِيُّ صلى الله عليه وسلم \" أَعْلَمْتَهُ \" . قَالَ لاَ قَالَ \" أَعْلِمْهُ \" . قَالَ فَلَحِقَهُ فَقَالَ إِنِّي أُحِبُّكَ فِي اللَّهِ . فَقَالَ أَحَبَّكَ الَّذِي أَحْبَبْتَنِي لَهُ .",
+    widgetPreviewAr: "أَنَّ رَجُلاً، كَانَ عِنْدَ النَّبِيِّ صلى الله عليه وسلم فَمَرَّ بِهِ رَجُلٌ فَقَالَ يَا رَسُولَ اللَّهِ إِنِّي لأُحِبُّ هَذَا …",
     meaningEn: "",
     grade: "hasan", gradedByAr: "الألباني", gradedByEn: "al-Albani", translation: NO_ENGLISH, textOnly: true, matnOnly: true,
-    reviewNote: "Source: Open Hadith Data v1.1.0 (abudawud:5125, Book 43, Hadith 353); dataset grade: Hasan (Al-Albani); graders in hadith-api: Al-Albani: Hasan; Muhammad Muhyi Al-Din Abdul Hamid: Hasan; Zubair Ali Zai: Isnaad Hasan",
+    reviewNote: "Source: Open Hadith Data v1.1.0 (abudawud:5125, Book 43, Hadith 353); dataset grade: Hasan (Al-Albani); graders in hadith-api: Al-Albani: Hasan; Muhammad Muhyi Al-Din Abdul Hamid: Hasan; Zubair Ali Zai: Isnaad Hasan; context restored 2026-11-27 from hadith-api ara-abudawud 5125, checked against OpenITI Abu Dawud JK000142 no. 5125",
     comments: [],
   }),
   hadith({

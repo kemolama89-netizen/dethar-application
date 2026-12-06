@@ -14,7 +14,7 @@ import { featureGuideLabels } from "../data/featureGuideLabels";
 // remindersSync.ts). Styled like the other Settings sub-views.
 
 const CARD = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)" };
-const INPUT_CLASS = "rounded-lg border px-2 py-1 text-[13px]";
+const INPUT_CLASS = "min-h-[44px] rounded-lg border px-2 py-1 text-[13px]";
 const INPUT_STYLE = { borderColor: "var(--color-gold-soft)", background: "var(--color-surface)", color: "var(--color-text-primary)" };
 const muted = { color: "var(--color-text-muted)" };
 const primaryText = { color: "var(--color-text-primary)" };
@@ -70,11 +70,11 @@ export function WeeklyScheduleView({ onBack }: { onBack: () => void }) {
             aria-checked={holiday.enabled}
             data-holiday-switch=""
             onClick={() => updateHoliday({ ...holiday, enabled: !holiday.enabled })}
-            className="shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium"
+            className="relative shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium after:absolute after:inset-x-0 after:-inset-y-2"
             style={{
               borderColor: holiday.enabled ? "var(--color-gold)" : "var(--color-gold-soft)",
               background: holiday.enabled ? "var(--color-primary)" : "var(--color-surface)",
-              color: holiday.enabled ? "var(--color-gold)" : "var(--color-text-primary)",
+              color: holiday.enabled ? "var(--color-gold-on-primary)" : "var(--color-text-primary)",
             }}
           >
             {holiday.enabled ? t.disable : t.enable}
@@ -102,7 +102,7 @@ export function WeeklyScheduleView({ onBack }: { onBack: () => void }) {
                     style={{
                       borderColor: on ? "var(--color-gold)" : "var(--color-gold-soft)",
                       background: on ? "var(--color-primary)" : "var(--color-surface)",
-                      color: on ? "var(--color-gold)" : "var(--color-text-primary)",
+                      color: on ? "var(--color-gold-on-primary)" : "var(--color-text-primary)",
                     }}
                   >
                     {t.weekdays[day]}

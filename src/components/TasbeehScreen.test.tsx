@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 //
-// Regression suite for the "Reset All" button added next to the existing
-// per-Dhikr Reset button. Mounts the REAL TasbeehScreen component (plain
-// react-dom/client + act, no testing-library — this project has none
-// installed and these tests don't need one) under the same provider
-// nesting App.tsx itself uses, so useLanguage()/useTheme()/usePalette()
-// all resolve normally.
+// The in-app Tasbeeh counter (2026-12-04: the replica of the floating counter that
+// replaced the old in-app screen). Mounts the REAL TasbeehScreen under the same
+// providers App.tsx uses. Carries over every behaviour of the old screen that the
+// counter still owns — tapping, pacing, live sync with the floating counter, voice
+// crediting and batching, selection sync and persistence, the one-time celebration.
+// Reset, Reset All and targets moved to Settings → السبحة: TasbeehSettingsView.test.tsx.
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -13,18 +13,13 @@ import { TasbeehScreen } from "./TasbeehScreen";
 import { LanguageProvider } from "../theme/LanguageContext";
 import { ThemeProvider } from "../theme/ThemeContext";
 import { PaletteProvider } from "../theme/PaletteContext";
+import { LookProvider } from "../theme/LookContext";
 import { dhikrItems, tasbeehLabels } from "../data/tasbeeh";
+import { tasbeehSurfaceLabels } from "../data/tasbeehSurfaceLabels";
 import { loadTasbeehCounters, saveTasbeehCounters } from "../lib/tasbeehCounters";
 import { getTasbeehStats, clearAllStats } from "../lib/stats";
 import { dismissTopBackOverlay, backOverlayCount } from "../lib/backOverlays";
 
-// Floating Tasbeeh <-> Statistics live sync coverage (see
-// tasbeehCommit.ts's syncLiveCountToNative and this file's own
-// handleReset/handleResetAll). isFloatingTasbeehAvailable is forced true
-// here — real (unmocked) it's false in this jsdom environment, which is
-// already what every OTHER test in this file implicitly relies on to keep
-// these native calls as inert no-ops; only the dedicated describe block
-// below actually asserts on them.
 vi.mock("../lib/floatingTasbeehBridge", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/floatingTasbeehBridge")>();
   return {
@@ -34,28 +29,26 @@ vi.mock("../lib/floatingTasbeehBridge", async (importOriginal) => {
       ...actual.FloatingTasbeeh,
       syncLiveCount: vi.fn().mockResolvedValue(undefined),
       resetAllLiveCounts: vi.fn().mockResolvedValue(undefined),
-      // Mocked (not left as the real proxy) so tests can assert Reset
-      // never touches the persisted Floating Tasbeeh enabled state — see
-      // "TasbeehScreen — Floating Tasbeeh live sync"'s own dedicated tests.
       setEnabled: vi.fn().mockResolvedValue(undefined),
-      // Selected-dhikr sync (see floatingTasbeehSync.ts) — defaults to the
-      // first dhikr, i.e. "the bubble is on the same dhikr the screen
-      // starts on", so every test that doesn't care stays unaffected.
       getSelectedDhikr: vi.fn().mockResolvedValue({ dhikrId: 1 }),
       setSelectedDhikr: vi.fn().mockResolvedValue(undefined),
       addListener: vi.fn().mockResolvedValue({ remove: vi.fn() }),
+      isOverlayPermissionGranted: vi.fn().mockResolvedValue({ granted: true }),
+      requestOverlayPermission: vi.fn().mockResolvedValue({ granted: true }),
+      activate: vi.fn().mockResolvedValue({ shown: true }),
+      getBackground: vi.fn().mockResolvedValue({ id: "default" }),
     },
   };
 });
 import { FloatingTasbeeh } from "../lib/floatingTasbeehBridge";
 
-// Silences React's benign "not configured for act()" warning — this
-// file's environment IS the test itself, driven entirely through act().
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const t = tasbeehLabels.ar; // LanguageProvider's own initial language
+const s = tasbeehSurfaceLabels.ar;
+const ALL_TIME = { kind: "all" } as const;
 
-async function mountTasbeehScreen() {
+async function mountTasbeehScreen(props: { onClose?: () => void; onOpenSettings?: () => void; autoListen?: boolean } = {}) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -64,7 +57,9 @@ async function mountTasbeehScreen() {
       <LanguageProvider>
         <ThemeProvider>
           <PaletteProvider>
-            <TasbeehScreen onNavigateHome={() => {}} onNavigateToWritten={() => {}} onNavigateToSettings={() => {}} onNavigateToAudio={() => {}} />
+            <LookProvider>
+              <TasbeehScreen onClose={props.onClose ?? (() => {})} onOpenSettings={props.onOpenSettings ?? (() => {})} autoListen={props.autoListen} />
+            </LookProvider>
           </PaletteProvider>
         </ThemeProvider>
       </LanguageProvider>,
@@ -93,24 +88,33 @@ async function click(el: HTMLElement) {
   });
 }
 
-// Selects a specific Dhikr by its own Arabic text (each dhikrItems entry's
-// button in the horizontal selector renders `item.dhikr_ar` verbatim).
+const tapButton = (container: HTMLElement) => container.querySelector(`button[aria-label="${t.incrementAria}"]`) as HTMLButtonElement;
+const voiceButton = (container: HTMLElement) => container.querySelector(`button[aria-label="${s.voiceOffAria}"], button[aria-label="${s.voiceOnAria}"]`) as HTMLButtonElement;
+const sheetRow = (container: HTMLElement, dhikrAr: string) =>
+  Array.from(container.querySelectorAll("[data-adhkar-sheet] button[aria-pressed]")).find((b) => b.textContent?.includes(dhikrAr)) as HTMLButtonElement | undefined;
+
+/** Picks a dhikr the way a user does: «الأذكار», then its row in the sheet. */
 async function selectDhikr(container: HTMLElement, dhikrAr: string) {
-  await click(findButtonByText(container, dhikrAr));
+  await click(findButtonByText(container, s.adhkar));
+  const row = sheetRow(container, dhikrAr);
+  if (!row) throw new Error(`No sheet row for "${dhikrAr}"`);
+  await click(row);
+}
+
+/** The dhikr being counted: the counter shows it, and the sheet marks it. */
+async function isSelected(container: HTMLElement, dhikrAr: string): Promise<boolean> {
+  await click(findButtonByText(container, s.adhkar));
+  const pressed = sheetRow(container, dhikrAr)?.getAttribute("aria-pressed") === "true";
+  await click(container.querySelector(`[data-adhkar-sheet] button[aria-label="${s.sheetClose}"]`) as HTMLButtonElement);
+  return pressed;
 }
 
 function displayedCount(container: HTMLElement): string | null {
-  // The big circular tap target's own count span — the only element in
-  // the selector-count area with digit-only text content at any given
-  // time (bubbles/confetti render separately and are never plain digits).
-  const candidates = Array.from(container.querySelectorAll("span")).filter((s) => /^\d+$/.test(s.textContent ?? ""));
-  return candidates.length > 0 ? candidates[candidates.length - 1].textContent : null;
+  return container.querySelector("[data-count]")?.textContent ?? null;
 }
 
 beforeEach(() => {
   localStorage.clear();
-  // stats.ts keeps a module-level in-memory cache that localStorage.clear()
-  // alone doesn't reset — see stats.test.ts's own note on this.
   clearAllStats();
   vi.mocked(FloatingTasbeeh.syncLiveCount).mockClear();
   vi.mocked(FloatingTasbeeh.resetAllLiveCounts).mockClear();
@@ -118,259 +122,187 @@ beforeEach(() => {
   vi.mocked(FloatingTasbeeh.getSelectedDhikr).mockClear().mockResolvedValue({ dhikrId: dhikrItems[0].id });
   vi.mocked(FloatingTasbeeh.setSelectedDhikr).mockClear();
   vi.mocked(FloatingTasbeeh.addListener).mockClear();
+  vi.mocked(FloatingTasbeeh.isOverlayPermissionGranted).mockClear().mockResolvedValue({ granted: true });
+  vi.mocked(FloatingTasbeeh.requestOverlayPermission).mockClear().mockResolvedValue({ granted: true });
+  vi.mocked(FloatingTasbeeh.activate).mockClear().mockResolvedValue({ shown: true });
 });
 
-// Regression coverage for the shared counting-core refactor (handleTap now
-// calls commitManualTasbeehRepetition instead of two separate inline
-// calls) — no prior test in this file actually clicked the main circle, so
-// this is the concrete proof manual tapping still works exactly as before:
-// immediate UI increment, persisted counter, and exactly one Statistics
-// event tagged source "tasbeeh".
-describe("TasbeehScreen — manual tap (shared counting-core refactor)", () => {
-  it("a single tap on the main circle increments the displayed count, persists the counter, and records exactly one Statistics event", async () => {
+describe("TasbeehScreen — the floating counter's design, inside the app", () => {
+  it("shows the hint, the dhikr, its count, and the three controls الأذكار · الصوت · إغلاق", async () => {
+    const { container, unmount } = await mountTasbeehScreen();
+    expect(container.textContent).toContain(s.hint);
+    expect(tapButton(container).textContent).toContain(dhikrItems[0].dhikr_ar);
+    expect(displayedCount(container)).toBe("0");
+    expect(findButtonByText(container, s.adhkar)).toBeTruthy();
+    expect(voiceButton(container).textContent).toContain(s.voice);
+    expect(container.querySelector(`button[aria-label="${s.closeAria}"]`)).not.toBeNull();
+    // No target, no hairline line.
+    expect(container.querySelector("[data-target-line]")).toBeNull();
+    await unmount();
+  });
+
+  it("shows «33 من 100» and the hairline when the dhikr has a target", async () => {
+    saveTasbeehCounters({ [dhikrItems[0].id]: 33 });
+    localStorage.setItem("dithar:tasbeeh:targets:v1", JSON.stringify({ [dhikrItems[0].id]: "100" }));
+    const { container, unmount } = await mountTasbeehScreen();
+    expect(container.querySelector("[data-target-line]")?.textContent).toBe(`33 ${s.of} 100`);
+    await unmount();
+  });
+
+  it("إغلاق closes the counter", async () => {
+    const onClose = vi.fn();
+    const { container, unmount } = await mountTasbeehScreen({ onClose });
+    await click(container.querySelector(`button[aria-label="${s.closeAria}"]`) as HTMLButtonElement);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await unmount();
+  });
+
+  it("a touch with the Adhkar sheet open only closes it — it never counts", async () => {
+    const { container, unmount } = await mountTasbeehScreen();
+    await click(findButtonByText(container, s.adhkar));
+    expect(container.querySelector("[data-adhkar-sheet]")).not.toBeNull();
+    await click(tapButton(container));
+    expect(container.querySelector("[data-adhkar-sheet]")).toBeNull();
+    expect(loadTasbeehCounters()[dhikrItems[0].id] ?? 0).toBe(0);
+    await unmount();
+  });
+
+  it("the sheet opens where scrollIntoView returns a Promise (current Chromium) — it must not be taken for an effect cleanup", async () => {
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const original = proto.scrollIntoView;
+    proto.scrollIntoView = () => Promise.resolve();
+    try {
+      const { container, unmount } = await mountTasbeehScreen();
+      await click(findButtonByText(container, s.adhkar));
+      expect(container.querySelector("[data-adhkar-sheet]")).not.toBeNull();
+      await click(container.querySelector(`[data-adhkar-sheet] button[aria-label="${s.sheetClose}"]`) as HTMLButtonElement);
+      expect(container.querySelector("[data-adhkar-sheet]")).toBeNull();
+      await unmount();
+    } finally {
+      proto.scrollIntoView = original;
+    }
+  });
+
+  it("system Back closes the Adhkar sheet first", async () => {
+    const { container, unmount } = await mountTasbeehScreen();
+    await click(findButtonByText(container, s.adhkar));
+    expect(backOverlayCount()).toBe(1);
+    await act(async () => {
+      expect(dismissTopBackOverlay()).toBe(true);
+    });
+    expect(container.querySelector("[data-adhkar-sheet]")).toBeNull();
+    await unmount();
+    expect(backOverlayCount()).toBe(0);
+  });
+
+  it("the sheet's «الإعدادات» opens Settings → السبحة", async () => {
+    const onOpenSettings = vi.fn();
+    const { container, unmount } = await mountTasbeehScreen({ onOpenSettings });
+    await click(findButtonByText(container, s.adhkar));
+    await click(findButtonByText(container.querySelector("[data-adhkar-sheet]") as HTMLElement, s.settings));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    await unmount();
+  });
+});
+
+describe("TasbeehScreen — manual tap and pacing", () => {
+  it("a single tap increments the displayed count, persists the counter, and records exactly one Statistics event", async () => {
     const { container, unmount } = await mountTasbeehScreen();
     expect(displayedCount(container)).toBe("0");
-
-    const tapButton = container.querySelector(`button[aria-label="${t.incrementAria}"]`) as HTMLButtonElement;
-    await click(tapButton);
-
+    await click(tapButton(container));
     expect(displayedCount(container)).toBe("1");
     expect(loadTasbeehCounters()[dhikrItems[0].id]).toBe(1);
-    const stats = getTasbeehStats({ kind: "all" });
+    const stats = getTasbeehStats(ALL_TIME);
     expect(stats.total).toBe(1);
     expect(stats.perDhikr).toEqual([{ dhikrId: String(dhikrItems[0].id), total: 1 }]);
-
     await unmount();
+  });
+
+  it("a second tap during the dhikr's pacing time is silently ignored; after it, the next tap counts", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    try {
+      const { container, unmount } = await mountTasbeehScreen();
+      await click(tapButton(container));
+      await click(tapButton(container));
+      expect(loadTasbeehCounters()[dhikrItems[0].id]).toBe(1);
+      vi.advanceTimersByTime(10_000);
+      await click(tapButton(container));
+      expect(loadTasbeehCounters()[dhikrItems[0].id]).toBe(2);
+      expect(getTasbeehStats(ALL_TIME).total).toBe(2);
+      await unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
 describe("TasbeehScreen — Floating Tasbeeh live sync", () => {
   it("a manual tap pushes the SAME updated count to native via syncLiveCount", async () => {
     const { container, unmount } = await mountTasbeehScreen();
-
-    const tapButton = container.querySelector(`button[aria-label="${t.incrementAria}"]`) as HTMLButtonElement;
-    await click(tapButton);
-
+    await click(tapButton(container));
     expect(FloatingTasbeeh.syncLiveCount).toHaveBeenCalledWith({ dhikrId: dhikrItems[0].id, count: 1 });
     await unmount();
   });
 
-  it("resetting one Dhikr immediately zeroes its native live count", async () => {
-    saveTasbeehCounters({ [dhikrItems[0].id]: 7 });
-    const { container, unmount } = await mountTasbeehScreen();
-
-    await click(findButtonByText(container, t.reset));
-
-    expect(FloatingTasbeeh.syncLiveCount).toHaveBeenCalledWith({ dhikrId: dhikrItems[0].id, count: 0 });
-    await unmount();
-  });
-
-  it("Reset All calls resetAllLiveCounts once, zeroing every dhikr's native live count at once", async () => {
-    saveTasbeehCounters({ [dhikrItems[0].id]: 4, [dhikrItems[1].id]: 9 });
-    const { container, unmount } = await mountTasbeehScreen();
-
-    await click(findButtonByText(container, t.resetAll));
-    await click(findButtonByText(container, t.resetAllConfirmConfirm));
-
-    expect(FloatingTasbeeh.resetAllLiveCounts).toHaveBeenCalledTimes(1);
-    await unmount();
-  });
-
-  it("a Floating Tasbeeh tap reconciled while this screen is already mounted updates the displayed count immediately — no remount, no polling", async () => {
+  it("a Floating Tasbeeh tap reconciled while the counter is open updates the displayed count immediately", async () => {
     const { container, unmount } = await mountTasbeehScreen();
     expect(displayedCount(container)).toBe("0");
-
-    // Simulates exactly what reconcileFloatingTasbeeh does the instant
-    // native's "pendingEventsChanged" event fires: it calls
-    // saveTasbeehCounters with the freshly-committed counters — the SAME
-    // single choke point every handler in this file already writes
-    // through (see tasbeehCounters.ts's subscribeTasbeehCounters).
     await act(async () => {
       saveTasbeehCounters({ [dhikrItems[0].id]: 10 });
     });
-
     expect(displayedCount(container)).toBe("10");
     await unmount();
   });
 
-  it("unsubscribes on unmount — a later external counters write never touches an unmounted screen", async () => {
+  it("unsubscribes on unmount — a later external counters write never touches an unmounted counter", async () => {
     const { unmount } = await mountTasbeehScreen();
     await unmount();
-
-    // Only asserting this doesn't throw / isn't silently expected to
-    // update anything — there's nothing left mounted to observe.
     expect(() => saveTasbeehCounters({ [dhikrItems[0].id]: 3 })).not.toThrow();
   });
 
-  it("Reset One never touches historical Statistics or the persisted Floating Tasbeeh enabled state", async () => {
-    saveTasbeehCounters({ [dhikrItems[0].id]: 37 });
-    // Seed real Statistics history the same way a genuine prior session
-    // would have — via the actual Shared Counting Core, not a hand-written
-    // fixture — so "unchanged" is checked against real recorded events.
-    const { container, unmount } = await mountTasbeehScreen();
-    const tapButton = container.querySelector(`button[aria-label="${t.incrementAria}"]`) as HTMLButtonElement;
-    await click(tapButton); // 38, one real Statistics event recorded
-    const statsBeforeReset = getTasbeehStats(ALL_TIME).total;
-
-    await click(findButtonByText(container, t.reset));
-
-    expect(getTasbeehStats(ALL_TIME).total).toBe(statsBeforeReset); // untouched by Reset
-    expect(FloatingTasbeeh.setEnabled).not.toHaveBeenCalled();
-
-    await unmount();
-  });
-
-  it("Reset All never touches historical Statistics or the persisted Floating Tasbeeh enabled state", async () => {
-    saveTasbeehCounters({ [dhikrItems[0].id]: 4, [dhikrItems[1].id]: 9 });
-    const { container, unmount } = await mountTasbeehScreen();
-    const tapButton = container.querySelector(`button[aria-label="${t.incrementAria}"]`) as HTMLButtonElement;
-    await click(tapButton); // one real Statistics event recorded
-    const statsBeforeReset = getTasbeehStats(ALL_TIME).total;
-
-    await click(findButtonByText(container, t.resetAll));
-    await click(findButtonByText(container, t.resetAllConfirmConfirm));
-
-    expect(getTasbeehStats(ALL_TIME).total).toBe(statsBeforeReset); // untouched by Reset All
-    expect(FloatingTasbeeh.setEnabled).not.toHaveBeenCalled();
-
-    await unmount();
-  });
-
-  it("clearing Statistics never touches the live counters — Main and Floating stay in sync with whatever they already were", async () => {
+  it("clearing Statistics never touches the live counters", async () => {
     saveTasbeehCounters({ [dhikrItems[0].id]: 12 });
     const { container, unmount } = await mountTasbeehScreen();
-    await selectDhikr(container, dhikrItems[0].dhikr_ar);
     expect(displayedCount(container)).toBe("12");
-
-    // The exact operation SettingsScreen's "Delete Statistics history"
-    // performs — see tasbeehCounters.ts's own "RESET COUNTER ≠ DELETE
-    // STATISTICS" invariant, unchanged by this feature.
     clearAllStats();
-
-    expect(displayedCount(container)).toBe("12"); // unaffected — nothing to "reflect", counters never changed
+    expect(displayedCount(container)).toBe("12");
     expect(loadTasbeehCounters()[dhikrItems[0].id]).toBe(12);
+    await unmount();
+  });
 
+  it("never turns the floating counter on or off by itself", async () => {
+    const { container, unmount } = await mountTasbeehScreen();
+    await click(tapButton(container));
+    expect(FloatingTasbeeh.setEnabled).not.toHaveBeenCalled();
+    expect(FloatingTasbeeh.activate).not.toHaveBeenCalled();
     await unmount();
   });
 });
 
-describe("TasbeehScreen — Reset All", () => {
-  it("renders next to the existing per-Dhikr Reset button", async () => {
-    const { container, unmount } = await mountTasbeehScreen();
-    // Both exist, and the individual Reset button is not the same element
-    // as Reset All (distinct labels, per requirement 10 — consistent
-    // styling, not merged into one control).
-    const resetButton = findButtonByText(container, t.reset);
-    const resetAllButton = findButtonByText(container, t.resetAll);
-    expect(resetButton).not.toBe(resetAllButton);
-    // Adjacent: siblings within the same immediate parent.
-    expect(resetButton.parentElement).toBe(resetAllButton.parentElement);
+describe("TasbeehScreen — the overlay permission offer (Android, floating preferred)", () => {
+  it("offers «السماح» only when the permission is missing; granting it hands over to the floating counter", async () => {
+    vi.mocked(FloatingTasbeeh.isOverlayPermissionGranted).mockResolvedValue({ granted: false });
+    const onClose = vi.fn();
+    const { container, unmount } = await mountTasbeehScreen({ onClose });
+    expect(container.querySelector("[data-overlay-offer]")).not.toBeNull();
+    await click(findButtonByText(container, s.allowOverlayAction));
+    expect(FloatingTasbeeh.requestOverlayPermission).toHaveBeenCalledTimes(1);
+    expect(FloatingTasbeeh.activate).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
     await unmount();
   });
 
-  it("canceling the confirmation dialog resets nothing", async () => {
-    const seeded = { [dhikrItems[0].id]: 7, [dhikrItems[1].id]: 3 };
-    saveTasbeehCounters(seeded);
+  it("says nothing when the permission is granted", async () => {
     const { container, unmount } = await mountTasbeehScreen();
-
-    expect(displayedCount(container)).toBe("7"); // dhikrItems[0] is selected by default
-
-    await click(findButtonByText(container, t.resetAll));
-    // Dialog is open; nothing has changed yet.
-    expect(displayedCount(container)).toBe("7");
-
-    await click(findButtonByText(container, t.resetAllConfirmCancel));
-
-    // Nothing changed: neither the live UI nor the persisted store.
-    expect(displayedCount(container)).toBe("7");
-    expect(loadTasbeehCounters()).toEqual(seeded);
-    await selectDhikr(container, dhikrItems[1].dhikr_ar);
-    expect(displayedCount(container)).toBe("3");
-
+    expect(container.querySelector("[data-overlay-offer]")).toBeNull();
     await unmount();
   });
 
-  it("confirming resets the currently selected Dhikr's counter to 0", async () => {
-    saveTasbeehCounters({ [dhikrItems[0].id]: 12 });
+  it("says nothing when the user turned «فوق التطبيقات» off", async () => {
+    localStorage.setItem("dithar:tasbeeh:floatingPreferred:v1", "0");
+    vi.mocked(FloatingTasbeeh.isOverlayPermissionGranted).mockResolvedValue({ granted: false });
     const { container, unmount } = await mountTasbeehScreen();
-
-    expect(displayedCount(container)).toBe("12");
-    await click(findButtonByText(container, t.resetAll));
-    await click(findButtonByText(container, t.resetAllConfirmConfirm));
-
-    expect(displayedCount(container)).toBe("0");
-    expect(loadTasbeehCounters()[dhikrItems[0].id] ?? 0).toBe(0);
-    await unmount();
-  });
-
-  it("reset-all zeroes EVERY Dhikr's counter, even ones with different nonzero counts, not just the selected one", async () => {
-    const seeded = {
-      [dhikrItems[0].id]: 20,
-      [dhikrItems[1].id]: 5,
-      [dhikrItems[2].id]: 45,
-    };
-    saveTasbeehCounters(seeded);
-    const { container, unmount } = await mountTasbeehScreen();
-
-    await click(findButtonByText(container, t.resetAll));
-    await click(findButtonByText(container, t.resetAllConfirmConfirm));
-
-    const persisted = loadTasbeehCounters();
-    for (const item of dhikrItems) {
-      expect(persisted[item.id] ?? 0).toBe(0);
-    }
-
-    // Confirm the LIVE UI reflects it too for each of the seeded Dhikr,
-    // not merely the persisted store.
-    for (const id of Object.keys(seeded)) {
-      const item = dhikrItems.find((d) => d.id === Number(id))!;
-      await selectDhikr(container, item.dhikr_ar);
-      expect(displayedCount(container)).toBe("0");
-    }
-
-    await unmount();
-  });
-
-  it("does not disable or otherwise modify Voice Tasbeeh's own enabled toggle", async () => {
-    saveTasbeehCounters({ [dhikrItems[0].id]: 9 });
-    const { container, unmount } = await mountTasbeehScreen();
-
-    const voiceButton = findButtonByText(container, t.voiceTasbeeh);
-    expect(voiceButton.getAttribute("aria-pressed")).toBe("false");
-    await click(voiceButton);
-    expect(voiceButton.getAttribute("aria-pressed")).toBe("true");
-
-    await click(findButtonByText(container, t.resetAll));
-    await click(findButtonByText(container, t.resetAllConfirmConfirm));
-
-    // Voice Tasbeeh's own enabled/disabled state is untouched by Reset All.
-    expect(voiceButton.getAttribute("aria-pressed")).toBe("true");
-    expect(displayedCount(container)).toBe("0");
-    await unmount();
-  });
-
-  it("does not touch an unrelated per-Dhikr preference (the target-count input)", async () => {
-    saveTasbeehCounters({ [dhikrItems[0].id]: 4 });
-    const { container, unmount } = await mountTasbeehScreen();
-
-    const targetInput = container.querySelector('input[type="text"]') as HTMLInputElement;
-    // React overrides the native `value` setter to track changes, so a
-    // plain `targetInput.value = "33"` is invisible to it — the standard
-    // workaround is invoking the native setter directly before dispatching
-    // the `input` event React's onChange actually listens for.
-    const nativeValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => {
-      nativeValueSetter.call(targetInput, "33");
-      targetInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    expect(targetInput.value).toBe("33");
-
-    await click(findButtonByText(container, t.resetAll));
-    await click(findButtonByText(container, t.resetAllConfirmConfirm));
-
-    // The target preference (not "progress/counts") is untouched.
-    expect(targetInput.value).toBe("33");
-    expect(displayedCount(container)).toBe("0");
+    expect(container.querySelector("[data-overlay-offer]")).toBeNull();
     await unmount();
   });
 });
@@ -456,7 +388,7 @@ describe("TasbeehScreen — Voice Tasbeeh completion crediting (target-switch tr
 
     const { container, unmount } = await mountTasbeehScreen();
     // oldItem is selected by default (dhikrItems[0]).
-    await click(findButtonByText(container, t.voiceTasbeeh));
+    await click(voiceButton(container));
     await act(async () => {
       FakeVoiceRecognition.instances[0].fireStart();
     });
@@ -489,7 +421,6 @@ describe("TasbeehScreen — Voice Tasbeeh completion crediting (target-switch tr
 // they exercise the REAL useVoiceTasbeeh hook + REAL matcher through
 // TasbeehScreen, same as the crediting suite above, and assert both the
 // displayed/persisted COUNT and the persisted STATS LOG stay correct.
-const ALL_TIME = { kind: "all" } as const;
 
 function fireFinalResult(instance: FakeVoiceRecognition, resultIndex: number, text: string) {
   const results = [Object.assign([{ transcript: text }], { isFinal: true })];
@@ -509,7 +440,7 @@ describe("TasbeehScreen — Voice Tasbeeh latency optimization (stats write batc
   it("rapid genuine repetitions delivered in a single recognition result all count, and are all recorded to stats", async () => {
     const item = dhikrItems[0]; // "سُبْحَانَ اللَّهِ" — a plain 2-token dhikr
     const { container, unmount } = await mountTasbeehScreen();
-    await click(findButtonByText(container, t.voiceTasbeeh));
+    await click(voiceButton(container));
     await act(async () => {
       FakeVoiceRecognition.instances[0].fireStart();
     });
@@ -536,7 +467,7 @@ describe("TasbeehScreen — Voice Tasbeeh latency optimization (stats write batc
   it("a replayed/resent final result for the same recognition segment never double-counts (exactly-once) or double-records to stats", async () => {
     const item = dhikrItems[0];
     const { container, unmount } = await mountTasbeehScreen();
-    await click(findButtonByText(container, t.voiceTasbeeh));
+    await click(voiceButton(container));
     await act(async () => {
       FakeVoiceRecognition.instances[0].fireStart();
     });
@@ -565,7 +496,7 @@ describe("TasbeehScreen — Voice Tasbeeh latency optimization (stats write batc
     const oldItem = dhikrItems[0];
     const newItem = dhikrItems[1];
     const { container, unmount } = await mountTasbeehScreen();
-    await click(findButtonByText(container, t.voiceTasbeeh));
+    await click(voiceButton(container));
     await act(async () => {
       FakeVoiceRecognition.instances[0].fireStart();
     });
@@ -587,15 +518,12 @@ describe("TasbeehScreen — Voice Tasbeeh latency optimization (stats write batc
 // its own selection back. Counts are deliberately NOT part of this — they
 // already share one store (tasbeehCounters.ts).
 describe("TasbeehScreen — selected dhikr sync with Floating Tasbeeh", () => {
-  const isSelected = (container: HTMLElement, dhikrAr: string) =>
-    findButtonByText(container, dhikrAr).getAttribute("aria-pressed") === "true";
-
   it("adopts the dhikr the floating bubble is currently counting when it mounts", async () => {
     const chosen = dhikrItems[2];
     vi.mocked(FloatingTasbeeh.getSelectedDhikr).mockResolvedValue({ dhikrId: chosen.id });
     const { container, unmount } = await mountTasbeehScreen();
-    expect(isSelected(container, chosen.dhikr_ar)).toBe(true);
-    expect(isSelected(container, dhikrItems[0].dhikr_ar)).toBe(false);
+    expect(await isSelected(container, chosen.dhikr_ar)).toBe(true);
+    expect(await isSelected(container, dhikrItems[0].dhikr_ar)).toBe(false);
     await unmount();
   });
 
@@ -616,7 +544,7 @@ describe("TasbeehScreen — selected dhikr sync with Floating Tasbeeh", () => {
     await act(async () => {
       handler({ dhikrId: picked.id });
     });
-    expect(isSelected(container, picked.dhikr_ar)).toBe(true);
+    expect(await isSelected(container, picked.dhikr_ar)).toBe(true);
     // A pick from native must never echo back to native (no feedback loop).
     expect(FloatingTasbeeh.setSelectedDhikr).not.toHaveBeenCalled();
     await unmount();
@@ -637,25 +565,14 @@ describe("TasbeehScreen — selected dhikr sync with Floating Tasbeeh", () => {
     await act(async () => {
       resolveRead({ dhikrId: dhikrItems[4].id });
     });
-    expect(isSelected(container, dhikrItems[1].dhikr_ar)).toBe(true);
-    expect(isSelected(container, dhikrItems[4].dhikr_ar)).toBe(false);
+    expect(await isSelected(container, dhikrItems[1].dhikr_ar)).toBe(true);
+    expect(await isSelected(container, dhikrItems[4].dhikr_ar)).toBe(false);
     await unmount();
   });
 });
 
-// Restart/navigation persistence of the screen's own selections (see
-// src/lib/tasbeehSelection.ts): which dhikr is selected and each dhikr's
-// target used to reset to dhikr #1 / blank whenever the screen remounted.
-// "Restart" is simulated the way the counter tests do it — unmount, then
-// mount a fresh instance against the same localStorage.
-describe("TasbeehScreen — selected dhikr and target persistence", () => {
-  const isSelected = (container: HTMLElement, dhikrAr: string) =>
-    findButtonByText(container, dhikrAr).getAttribute("aria-pressed") === "true";
-  const targetField = (container: HTMLElement) => container.querySelector('input[type="text"]') as HTMLInputElement;
-  // The file-level mock always answers "the bubble is on dhikr 1". On a real
-  // device native holds whatever the app last pushed (selectDhikr ->
-  // pushFloatingSelectedDhikr), so behave like that here: a restart then
-  // sees native and the saved selection agree, which is the normal case.
+// Selection persistence (src/lib/tasbeehSelection.ts) — "restart" is unmount + a fresh mount.
+describe("TasbeehScreen — selected dhikr persistence", () => {
   beforeEach(() => {
     let nativeSelected: number = dhikrItems[0].id;
     vi.mocked(FloatingTasbeeh.setSelectedDhikr).mockImplementation(async ({ dhikrId }) => {
@@ -663,18 +580,10 @@ describe("TasbeehScreen — selected dhikr and target persistence", () => {
     });
     vi.mocked(FloatingTasbeeh.getSelectedDhikr).mockImplementation(async () => ({ dhikrId: nativeSelected }));
   });
-  async function typeTarget(container: HTMLElement, value: string) {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => {
-      setter.call(targetField(container), value);
-      targetField(container).dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  }
 
-  it("a first launch (nothing saved) still starts on the first dhikr with no target", async () => {
+  it("a first launch (nothing saved) starts on the first dhikr", async () => {
     const { container, unmount } = await mountTasbeehScreen();
-    expect(isSelected(container, dhikrItems[0].dhikr_ar)).toBe(true);
-    expect(targetField(container).value).toBe("");
+    expect(await isSelected(container, dhikrItems[0].dhikr_ar)).toBe(true);
     await unmount();
   });
 
@@ -682,141 +591,73 @@ describe("TasbeehScreen — selected dhikr and target persistence", () => {
     const first = await mountTasbeehScreen();
     await selectDhikr(first.container, dhikrItems[3].dhikr_ar);
     await first.unmount();
-
     const second = await mountTasbeehScreen();
-    expect(isSelected(second.container, dhikrItems[3].dhikr_ar)).toBe(true);
-    expect(isSelected(second.container, dhikrItems[0].dhikr_ar)).toBe(false);
+    expect(await isSelected(second.container, dhikrItems[3].dhikr_ar)).toBe(true);
+    expect(await isSelected(second.container, dhikrItems[0].dhikr_ar)).toBe(false);
     await second.unmount();
   });
 
-  it("keeps each dhikr's own target across a remount, and the selected dhikr with it", async () => {
-    const first = await mountTasbeehScreen();
-    await typeTarget(first.container, "33");
-    await selectDhikr(first.container, dhikrItems[2].dhikr_ar);
-    await typeTarget(first.container, "100");
-    await first.unmount();
-
-    const second = await mountTasbeehScreen();
-    expect(isSelected(second.container, dhikrItems[2].dhikr_ar)).toBe(true);
-    expect(targetField(second.container).value).toBe("100");
-    await selectDhikr(second.container, dhikrItems[0].dhikr_ar);
-    expect(targetField(second.container).value).toBe("33");
-    await second.unmount();
-  });
-
-  it("clearing a target persists as cleared", async () => {
-    const first = await mountTasbeehScreen();
-    await typeTarget(first.container, "33");
-    await typeTarget(first.container, "");
-    await first.unmount();
-
-    const second = await mountTasbeehScreen();
-    expect(targetField(second.container).value).toBe("");
-    await second.unmount();
-  });
-
-  it("Reset and Reset All zero counts but keep the selected dhikr and its target", async () => {
-    const first = await mountTasbeehScreen();
-    await selectDhikr(first.container, dhikrItems[1].dhikr_ar);
-    await typeTarget(first.container, "50");
-    await click(first.container.querySelector(`button[aria-label="${t.incrementAria}"]`) as HTMLButtonElement);
-    await click(findButtonByText(first.container, t.resetAll));
-    await click(findButtonByText(first.container, t.resetAllConfirmConfirm));
-    expect(loadTasbeehCounters()).toEqual({});
-    await first.unmount();
-
-    const second = await mountTasbeehScreen();
-    expect(isSelected(second.container, dhikrItems[1].dhikr_ar)).toBe(true);
-    expect(targetField(second.container).value).toBe("50");
-    await second.unmount();
-  });
-
-  it("ignores a saved selection/target that no longer matches the library or is corrupt", async () => {
+  it("ignores a saved selection that no longer matches the library", async () => {
     localStorage.setItem("dithar:tasbeeh:selectedDhikr:v1", "9999");
-    localStorage.setItem("dithar:tasbeeh:targets:v1", "{not json");
     const { container, unmount } = await mountTasbeehScreen();
-    expect(isSelected(container, dhikrItems[0].dhikr_ar)).toBe(true);
-    expect(targetField(container).value).toBe("");
+    expect(await isSelected(container, dhikrItems[0].dhikr_ar)).toBe(true);
     await unmount();
   });
 
   it("persists a dhikr adopted from the floating bubble so a restart keeps it", async () => {
     vi.mocked(FloatingTasbeeh.getSelectedDhikr).mockResolvedValue({ dhikrId: dhikrItems[4].id });
     const first = await mountTasbeehScreen();
-    expect(isSelected(first.container, dhikrItems[4].dhikr_ar)).toBe(true);
+    expect(await isSelected(first.container, dhikrItems[4].dhikr_ar)).toBe(true);
     await first.unmount();
-
     vi.mocked(FloatingTasbeeh.getSelectedDhikr).mockResolvedValue({ dhikrId: dhikrItems[4].id });
     const second = await mountTasbeehScreen();
-    expect(isSelected(second.container, dhikrItems[4].dhikr_ar)).toBe(true);
+    expect(await isSelected(second.container, dhikrItems[4].dhikr_ar)).toBe(true);
     await second.unmount();
   });
 });
 
-// Celebration state across navigation. The voice path celebrates on
-// `count >= target`, so a dhikr already past its target used to re-celebrate
-// on its first voice completion after every remount (the "already
-// celebrated" marker was component-local and lost). Marker is now persisted.
+// The one-time celebration per target reach is persisted, so it never replays after a remount.
 describe("TasbeehScreen — celebration state survives navigation", () => {
   const CELEBRATED_KEY = "dithar:tasbeeh:celebrated:v1";
-  const confettiCount = (container: HTMLElement) => container.querySelectorAll(".dithar-confetti").length;
-  const targetField = (container: HTMLElement) => container.querySelector('input[type="text"]') as HTMLInputElement;
-  const tapButton = (container: HTMLElement) => container.querySelector(`button[aria-label="${t.incrementAria}"]`) as HTMLButtonElement;
-  async function typeTarget(container: HTMLElement, value: string) {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => {
-      setter.call(targetField(container), value);
-      targetField(container).dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  }
-
+  let vibrate: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     FakeVoiceRecognition.reset();
     (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = FakeVoiceRecognition;
+    vibrate = vi.fn(() => true);
+    Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
   });
   afterEach(() => {
     delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+    delete (navigator as unknown as { vibrate?: unknown }).vibrate;
   });
 
-  it("reaching a target by tapping records the celebration, and Reset / a changed target clear it", async () => {
+  it("reaching a target by tapping records the celebration once and shows «تم الوصول للهدف»", async () => {
     const id = dhikrItems[0].id;
-    const { container, unmount } = await mountTasbeehScreen();
-    await typeTarget(container, "2");
-    await click(tapButton(container));
-    expect(JSON.parse(localStorage.getItem(CELEBRATED_KEY) ?? "{}")).toEqual({});
-    // Pacing ignores an immediate second tap; seed the count so the next tap reaches the target.
-    await unmount();
     saveTasbeehCounters({ [id]: 1 });
-    const again = await mountTasbeehScreen();
-    await click(tapButton(again.container));
-    expect(confettiCount(again.container)).toBeGreaterThan(0);
+    localStorage.setItem("dithar:tasbeeh:targets:v1", JSON.stringify({ [id]: "2" }));
+    const { container, unmount } = await mountTasbeehScreen();
+    await click(tapButton(container));
     expect(JSON.parse(localStorage.getItem(CELEBRATED_KEY)!)).toEqual({ [id]: 2 });
-
-    await typeTarget(again.container, "5");
-    expect(JSON.parse(localStorage.getItem(CELEBRATED_KEY)!)).toEqual({});
-    await again.unmount();
+    expect(container.textContent).toContain(t.targetReached);
+    await unmount();
   });
 
-  it("does not re-celebrate a target on a voice completion after leaving and returning to the screen", async () => {
+  it("does not re-celebrate a target on a voice completion after leaving and returning", async () => {
     const item = dhikrItems[0];
     const other = dhikrItems[1];
-    // 1st visit: already at the target and already celebrated for it.
     saveTasbeehCounters({ [item.id]: 5 });
     localStorage.setItem("dithar:tasbeeh:targets:v1", JSON.stringify({ [item.id]: "3" }));
     localStorage.setItem(CELEBRATED_KEY, JSON.stringify({ [item.id]: 3 }));
-
     const { container, unmount } = await mountTasbeehScreen();
-    await click(findButtonByText(container, t.voiceTasbeeh));
+    await click(voiceButton(container));
     await act(async () => {
       FakeVoiceRecognition.instances[0].fireStart();
     });
     FakeVoiceRecognition.instances[0].queueFinalResultOnStop(item.dhikr_ar);
     await selectDhikr(container, other.dhikr_ar);
-
-    // The completion was credited (count went past the target) ...
     expect(loadTasbeehCounters()[item.id]).toBeGreaterThan(5);
-    // ... without replaying the celebration.
-    expect(confettiCount(container)).toBe(0);
+    expect(vibrate).not.toHaveBeenCalled(); // the voice path vibrates only to celebrate
+    expect(JSON.parse(localStorage.getItem(CELEBRATED_KEY)!)).toEqual({ [item.id]: 3 });
     await unmount();
   });
 
@@ -825,40 +666,41 @@ describe("TasbeehScreen — celebration state survives navigation", () => {
     const other = dhikrItems[1];
     saveTasbeehCounters({ [item.id]: 5 });
     localStorage.setItem("dithar:tasbeeh:targets:v1", JSON.stringify({ [item.id]: "3" }));
-
     const { container, unmount } = await mountTasbeehScreen();
-    await click(findButtonByText(container, t.voiceTasbeeh));
+    await click(voiceButton(container));
     await act(async () => {
       FakeVoiceRecognition.instances[0].fireStart();
     });
     FakeVoiceRecognition.instances[0].queueFinalResultOnStop(item.dhikr_ar);
     await selectDhikr(container, other.dhikr_ar);
-
-    expect(confettiCount(container)).toBeGreaterThan(0);
+    expect(JSON.parse(localStorage.getItem(CELEBRATED_KEY)!)).toEqual({ [item.id]: 3 });
     await unmount();
   });
 });
 
-describe("TasbeehScreen — system Back with the Reset All dialog open", () => {
-  it("cancels the confirmation without resetting anything, and unregisters when the screen unmounts", async () => {
-    saveTasbeehCounters({ [dhikrItems[0].id]: 12 });
-    const { container, unmount } = await mountTasbeehScreen();
-    expect(backOverlayCount()).toBe(0);
-    await click(findButtonByText(container, t.resetAll));
-    expect(container.querySelector('[role="alertdialog"]')).not.toBeNull();
-    expect(backOverlayCount()).toBe(1);
+describe("TasbeehScreen — Voice Tasbeeh started from Settings", () => {
+  beforeEach(() => {
+    FakeVoiceRecognition.reset();
+    (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = FakeVoiceRecognition;
+  });
+  afterEach(() => {
+    delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+  });
 
-    await act(async () => {
-      expect(dismissTopBackOverlay()).toBe(true);
-    });
-    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
-    expect(loadTasbeehCounters()[dhikrItems[0].id]).toBe(12);
-    expect(FloatingTasbeeh.resetAllLiveCounts).not.toHaveBeenCalled();
-
-    // Left open while navigating away: no stale entry is left behind.
-    await click(findButtonByText(container, t.resetAll));
-    expect(backOverlayCount()).toBe(1);
+  it("autoListen starts listening at once; «الصوت» turns it off", async () => {
+    const { container, unmount } = await mountTasbeehScreen({ autoListen: true });
+    expect(FakeVoiceRecognition.instances.length).toBe(1);
+    expect(voiceButton(container).getAttribute("aria-pressed")).toBe("true");
+    await click(voiceButton(container));
+    expect(voiceButton(container).getAttribute("aria-pressed")).toBe("false");
     await unmount();
-    expect(backOverlayCount()).toBe(0);
+  });
+
+  it("without it, the microphone is never touched until «الصوت» is pressed", async () => {
+    const { container, unmount } = await mountTasbeehScreen();
+    expect(FakeVoiceRecognition.instances.length).toBe(0);
+    await click(voiceButton(container));
+    expect(FakeVoiceRecognition.instances.length).toBe(1);
+    await unmount();
   });
 });

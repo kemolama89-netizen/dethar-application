@@ -49,9 +49,9 @@ class CounterOverlayRulesTest {
         for (mode in CounterOverlayRules.Mode.values()) assertEquals(CounterOverlayRules.Mode.PILL, CounterOverlayRules.next(mode, CounterOverlayRules.Event.START))
     }
 
-    @Test fun `only a tap on the pill opens full screen`() {
+    @Test fun `only a tap on the pill, or the app's own tab, opens full screen`() {
         assertEquals(CounterOverlayRules.Mode.FULL, run(CounterOverlayRules.Event.START, CounterOverlayRules.Event.EXPAND))
-        val others = CounterOverlayRules.Event.values().filter { it != CounterOverlayRules.Event.EXPAND }
+        val others = CounterOverlayRules.Event.values().filter { it != CounterOverlayRules.Event.EXPAND && it != CounterOverlayRules.Event.ACTIVATE }
         for (mode in CounterOverlayRules.Mode.values()) for (event in others) {
             if (mode != CounterOverlayRules.Mode.FULL) assertTrue("$mode + $event", CounterOverlayRules.next(mode, event) != CounterOverlayRules.Mode.FULL)
         }
@@ -72,8 +72,16 @@ class CounterOverlayRulesTest {
         assertEquals(CounterOverlayRules.Mode.PILL, CounterOverlayRules.next(CounterOverlayRules.Mode.PILL, CounterOverlayRules.Event.SELECT_DHIKR))
     }
 
-    @Test fun `once closed, nothing but a new start brings it back`() {
-        for (event in CounterOverlayRules.Event.values().filter { it != CounterOverlayRules.Event.START }) {
+    @Test fun `the app's tab shows full screen from any mode, and an open full screen stays as it is`() {
+        for (mode in CounterOverlayRules.Mode.values()) {
+            assertEquals("$mode", CounterOverlayRules.Mode.FULL, CounterOverlayRules.next(mode, CounterOverlayRules.Event.ACTIVATE))
+        }
+        // Tapping the tab again while counting: same mode, so the service's go() changes nothing (no second view).
+        assertEquals(CounterOverlayRules.Mode.FULL, run(CounterOverlayRules.Event.ACTIVATE, CounterOverlayRules.Event.ACTIVATE))
+    }
+
+    @Test fun `once closed, nothing but a new start or the app's tab brings it back`() {
+        for (event in CounterOverlayRules.Event.values().filter { it != CounterOverlayRules.Event.START && it != CounterOverlayRules.Event.ACTIVATE }) {
             assertEquals("$event", CounterOverlayRules.Mode.CLOSED, CounterOverlayRules.next(CounterOverlayRules.Mode.CLOSED, event))
         }
     }

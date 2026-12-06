@@ -14,6 +14,7 @@ describe("routes", () => {
     expect(parseAppRoute("audio:morning")).toEqual({ kind: "audio-list", section: "morning" });
     expect(parseAppRoute("audio:evening")).toEqual({ kind: "audio-list", section: "evening" });
     expect(parseAppRoute("audio:misc")).toEqual({ kind: "audio-list", section: "misc" });
+    expect(parseAppRoute("hifz-plan")).toEqual({ kind: "hifz-plan" });
     for (const unknown of ["", "home", "audio:quran", "javascript:alert(1)", null, undefined]) expect(parseAppRoute(unknown)).toBeNull();
   });
 

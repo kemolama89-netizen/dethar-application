@@ -110,6 +110,8 @@ class FloatingTasbeehService : Service() {
             }
             // A restarted service that hasn't shown anything yet starts as the pill instead.
             ACTION_MINIMIZE -> go(if (mode == CounterOverlayRules.Mode.CLOSED) CounterOverlayRules.Event.START else CounterOverlayRules.Event.NOTIFICATION_MINIMIZE)
+            // The app's «السبحة» tab: full screen now; already full screen → unchanged (go() returns early).
+            ACTION_ACTIVATE -> go(CounterOverlayRules.Event.ACTIVATE)
             else -> if (mode == CounterOverlayRules.Mode.CLOSED) go(CounterOverlayRules.Event.START)
         }
         return START_STICKY
@@ -164,7 +166,31 @@ class FloatingTasbeehService : Service() {
         applySelectedDhikr()
         restartIdleTimer()
         applyLook()
+        applyBackground()
     }
+
+    /**
+     * Gives the full-screen view the chosen background. The photo is decoded once, already
+     * downscaled when it was picked, and kept while the service lives; it is dropped as soon as
+     * another background is chosen, so nothing is held for nothing.
+     */
+    private fun applyBackground() {
+        val view = fullView ?: return
+        val id = store.background
+        if (id != FloatingBackgrounds.PHOTO) {
+            photoBitmap = null
+            view.setBackground(id, null)
+            return
+        }
+        val file = java.io.File(filesDir, FloatingBackgrounds.PHOTO_FILE_NAME)
+        if (photoBitmap == null || photoBitmapStamp != file.lastModified()) {
+            photoBitmap = if (file.exists()) android.graphics.BitmapFactory.decodeFile(file.absolutePath) else null
+            photoBitmapStamp = file.lastModified()
+        }
+        view.setBackground(id, photoBitmap)
+    }
+    private var photoBitmap: android.graphics.Bitmap? = null
+    private var photoBitmapStamp = 0L
 
     /** The minimized pill. */
     private fun showPill() {
@@ -489,6 +515,7 @@ class FloatingTasbeehService : Service() {
         private const val HAPTIC_TAP_DURATION_MS = 15L
         const val ACTION_MINIMIZE = "com.dithar.app.floatingtasbeeh.MINIMIZE"
         const val ACTION_STOP = "com.dithar.app.floatingtasbeeh.STOP"
+        const val ACTION_ACTIVATE = "com.dithar.app.floatingtasbeeh.ACTIVATE"
         private const val CHANNEL_ID = "floating_tasbeeh"
         private const val NOTIFICATION_ID = 1001
         private const val LABEL_NOTIFICATION_CHANNEL = "السبحة العائمة"
@@ -625,6 +652,22 @@ class FloatingTasbeehService : Service() {
             } else {
                 context.startService(intent)
             }
+        }
+
+        /** Shows full-screen counting: starts the service if it isn't running, else reuses the running one. */
+        fun activate(context: android.content.Context) {
+            val intent = Intent(context, FloatingTasbeehService::class.java).setAction(ACTION_ACTIVATE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        /** The background choice changed (FloatingTasbeehPlugin.setBackground): redraw if showing. */
+        fun refreshBackground() {
+            val instance = activeInstance ?: return
+            mainHandler.post { instance.applyBackground() }
         }
 
         fun stop(context: android.content.Context) {

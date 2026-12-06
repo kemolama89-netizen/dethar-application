@@ -88,7 +88,14 @@ interface LookColors {
   /** The phone frame around the screen (its bezel) — the look's own, so the whole device reads as one theme. */
   bezel: string;
   /** The look's own primary (Nature's forest green, Sunset's deep plum); Classic and Night keep the identity's. */
-  originalPrimary?: { primary: string; contrast: string; contrastRgb: string; shadowRgb: string };
+  originalPrimary?: {
+    primary: string;
+    contrast: string;
+    contrastRgb: string;
+    shadowRgb: string;
+    /** The gold drawn on this primary (--color-gold-on-primary), when the identity's gold doesn't read on it (4.5:1). */
+    goldOnPrimary?: string;
+  };
   /** A fine geometric lattice drawn over the Home wallpaper (Classic's eight-pointed stars). */
   pattern?: string;
   /** The Adhkar screens' colours per identity (none for Classic: the original reading identity). */
@@ -168,7 +175,8 @@ export const LOOKS: Readonly<Record<LookId, LookColors>> = {
     veilRgb: "233, 237, 223",
     swatch: "#c9d3b2",
     bezel: "#15241a",
-    originalPrimary: { primary: "#24553a", contrast: "#f4f1e2", contrastRgb: "244, 241, 226", shadowRgb: "28, 52, 36" },
+    // The identity's gold reads only 3.6:1 on this green: a lighter gold (the one the app already uses on dark) for text on it.
+    originalPrimary: { primary: "#24553a", contrast: "#f4f1e2", contrastRgb: "244, 241, 226", shadowRgb: "28, 52, 36", goldOnPrimary: "#e3c27e" },
     reader: {
       men: { page: ["#22402e", "#183022"], surface: "#fbfaf2", ink: "#22331f", inkMuted: "#56634c", onPage: "#f1ead4", onPageMuted: "rgba(241, 234, 212, 0.7)", category: ["#f2f4e9", "#e7ecdc"] },
     },
@@ -354,6 +362,7 @@ export function lookOriginalPrimaryTokens(look: LookId): Record<string, string> 
     "--color-primary-contrast": p.contrast,
     "--color-primary-contrast-rgb": p.contrastRgb,
     "--color-shadow-rgb": p.shadowRgb,
+    ...(p.goldOnPrimary ? { "--color-gold-on-primary": p.goldOnPrimary } : {}),
   };
 }
 

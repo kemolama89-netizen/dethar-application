@@ -108,11 +108,11 @@ export function QuranJourneySettingsView({ onBack }: { onBack: () => void }) {
             aria-label={t.master}
             data-journey-notify-switch=""
             onClick={() => void toggle()}
-            className="shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium"
+            className="relative shrink-0 rounded-full border px-4 py-1.5 text-[12.5px] font-medium after:absolute after:inset-x-0 after:-inset-y-2"
             style={{
               borderColor: settings.enabled ? "var(--color-gold)" : "var(--color-gold-soft)",
               background: settings.enabled ? "var(--color-primary)" : "var(--color-surface)",
-              color: settings.enabled ? "var(--color-gold)" : "var(--color-text-primary)",
+              color: settings.enabled ? "var(--color-gold-on-primary)" : "var(--color-text-primary)",
             }}
           >
             {settings.enabled ? t.disable : t.enable}
@@ -130,7 +130,7 @@ export function QuranJourneySettingsView({ onBack }: { onBack: () => void }) {
             type="time"
             value={settings.time}
             onChange={(e) => e.target.value && update({ ...settings, time: e.target.value })}
-            className="rounded-lg border px-2 py-1 text-[13px]"
+            className="min-h-[44px] rounded-lg border px-2 py-1 text-[13px]"
             style={INPUT_STYLE}
             data-journey-notify-time=""
           />
