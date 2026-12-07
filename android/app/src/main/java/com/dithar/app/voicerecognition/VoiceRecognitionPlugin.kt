@@ -258,7 +258,33 @@ class VoiceRecognitionPlugin : Plugin() {
     private val mutedStreams = mutableListOf<Int>()
     private val mutePrefs by lazy { context.getSharedPreferences(MUTE_PREFS, Context.MODE_PRIVATE) }
 
+    // The delayed restore after a stop (see scheduleUnmuteAfterStop); a session starting meanwhile cancels it.
+    private var pendingUnmute: Runnable? = null
+
+    private fun cancelPendingUnmute() {
+        pendingUnmute?.let { mainHandler.removeCallbacks(it) }
+        pendingUnmute = null
+    }
+
+    /**
+     * After a stop: the streams are restored only once the recognition service's own closing tone has
+     * played into the mute (RecognitionSoundsPolicy.UNMUTE_AFTER_STOP_MS). The saved record
+     * (KEY_MUTED_STREAMS) stays meanwhile, so a kill before then is still undone at the next load().
+     */
+    private fun scheduleUnmuteAfterStop() {
+        cancelPendingUnmute()
+        if (mutedStreams.isEmpty()) return
+        val restore = Runnable {
+            pendingUnmute = null
+            unmuteListeningChimeIfMuted()
+        }
+        pendingUnmute = restore
+        mainHandler.postDelayed(restore, RecognitionSoundsPolicy.UNMUTE_AFTER_STOP_MS)
+    }
+
     private fun muteListeningChimeIfNeeded() {
+        // Listening again before a stop's delayed restore: the mute already in place simply stays.
+        cancelPendingUnmute()
         if (mutedStreams.isNotEmpty()) return
         // Another app playing a video or song keeps its sound: media is left alone then.
         val otherMediaPlaying = try { audioManager.isMusicActive } catch (_: Exception) { true }
@@ -287,6 +313,7 @@ class VoiceRecognitionPlugin : Plugin() {
     }
 
     private fun unmuteListeningChimeIfMuted() {
+        cancelPendingUnmute()
         if (mutedStreams.isEmpty()) return
         unmuteStreams(mutedStreams.toList())
         mutedStreams.clear()
@@ -921,7 +948,6 @@ class VoiceRecognitionPlugin : Plugin() {
         cancelStopGrace()
         segmentedEvents = null
         stopBluetoothScoIfRequested()
-        unmuteListeningChimeIfMuted()
         val hadRecognizer = recognizer != null
         // TEMPORARY DIAGNOSTIC — see pluginInstanceId's own comment above.
         lifecycleLog("hardTeardownRecognizer:entry", activeSessionId, "hadRecognizer=$hadRecognizer")
@@ -939,6 +965,9 @@ class VoiceRecognitionPlugin : Plugin() {
         recognizer = null
         recognizerOnDevice = false
         if (hadRecognizer) lifecycleLog("hardTeardownRecognizer:afterDestroy", null)
+        // Restored only after cancel()/destroy(), and a moment later: the recognition service plays its
+        // closing tone on its own as the session ends — restored first (as before), that tone was heard.
+        scheduleUnmuteAfterStop()
     }
 
     override fun handleOnDestroy() {

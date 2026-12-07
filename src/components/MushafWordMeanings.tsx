@@ -16,6 +16,7 @@ import {
   type WordMeaningEntry,
   type WordPanelWidthPref,
 } from "../lib/wordMeanings";
+import { clampPanelMove, type PanelOffset } from "../lib/pageTafsir";
 import "./quran/kfgqpc-font.css";
 import "./wordMeanings.css";
 
@@ -162,6 +163,8 @@ const ONE_LETTER = Math.ceil(17 * 0.6);
 const AIR = 6;
 /** The width squeezed to, for an instant, to measure the list's widest unbreakable word (px). */
 const PROBE = 40;
+/** A moved panel keeps this far (px) from the reader's sides and bottom. */
+const MOVE_EDGE = 4;
 
 /** What the side panel says, in the reader's language (word meanings, or the page's Tafsir). */
 export interface SidePanelLabels {
@@ -197,6 +200,7 @@ export function MushafSidePanel({
   scrollRef,
   box,
   toolbar,
+  move,
   children,
 }: {
   side: "left" | "right";
@@ -224,6 +228,13 @@ export function MushafSidePanel({
   box?: { top: number; height: number } | null;
   /** A row under the header (e.g. the choice of Tafsir). */
   toolbar?: React.ReactNode;
+  /**
+   * The panel can be moved (the page's Tafsir, 2026-12-07): dragged by its header, or with the arrow
+   * keys on the focused header, anywhere in the reader below the page's top edge — never off the screen.
+   * Where it was moved to is kept by the caller as a share of the reader's size, and re-fitted whenever
+   * the screen, the page or the panel changes size.
+   */
+  move?: { load: () => PanelOffset; save: (offset: PanelOffset) => void; hint: string };
   /** The list, with its rows (.dithar-wm-row or .dithar-pt-item) and source note (.dithar-wm-source). */
   children: React.ReactNode;
 }) {
@@ -324,6 +335,66 @@ export function MushafSidePanel({
     setPeeking(false);
   };
 
+  // ---- Moving (only with `move`): dragged by the header past HOLD_SLOP, or the arrow keys ----
+  // `moved` is the panel's move from its own place, in px; `share` the same as a share of the reader's
+  // size, which is what is kept — so it is re-fitted to the screen whenever anything changes size.
+  const moveOpt = useRef(move);
+  moveOpt.current = move;
+  const movable = !!move;
+  const [moved, setMovedState] = useState({ x: 0, y: 0 });
+  const movedRef = useRef(moved);
+  const setMoved = (next: { x: number; y: number }) => {
+    movedRef.current = next;
+    setMovedState((cur) => (cur.x === next.x && cur.y === next.y ? cur : next));
+  };
+  const share = useRef<PanelOffset | null>(null);
+  const moveDrag = useRef<{ id: number; x: number; y: number; ox: number; oy: number } | null>(null);
+  const [moving, setMoving] = useState(false);
+  /** The unmoved panel and the room it may use, in the reader's px; null before it is laid out. */
+  const geometry = useCallback(() => {
+    const el = panel.current;
+    const reader = el?.offsetParent as HTMLElement | null | undefined;
+    if (!el || !reader) return null;
+    const p = reader.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (p.width <= 0 || p.height <= 0) return null;
+    const natural = { left: r.left - p.left - movedRef.current.x, top: r.top - p.top - movedRef.current.y, width: r.width, height: r.height };
+    // Never above the page's top edge (the page head and the toolbar stay clear), never off the screen.
+    return { natural, room: { left: MOVE_EDGE, top: natural.top, right: p.width - MOVE_EDGE, bottom: p.height - MOVE_EDGE }, size: { w: p.width, h: p.height } };
+  }, []);
+  const keepShare = () => {
+    const g = geometry();
+    if (!g) return;
+    share.current = { x: movedRef.current.x / g.size.w, y: movedRef.current.y / g.size.h };
+    moveOpt.current?.save(share.current);
+  };
+  // Re-fitted as it opens, and whenever the screen, the page's box, the panel's width or its content change.
+  useLayoutEffect(() => {
+    if (!movable || moveDrag.current) return;
+    share.current ??= moveOpt.current!.load();
+    const g = geometry();
+    if (!g) return;
+    setMoved(clampPanelMove({ x: share.current.x * g.size.w, y: share.current.y * g.size.h }, g.natural, g.room));
+  }, [movable, geometry, vw, box?.top, box?.height, width, contentKey]);
+  const endMove = (e: React.PointerEvent) => {
+    const m = moveDrag.current;
+    if (!m || e.pointerId !== m.id) return;
+    moveDrag.current = null;
+    setMoving(false);
+    keepShare();
+  };
+  const onMoveKey = (e: React.KeyboardEvent) => {
+    if (!movable || e.target !== e.currentTarget) return;
+    // Physical directions, in Arabic as in English: ← moves it left.
+    const step = e.shiftKey ? 64 : 16;
+    const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    const g = geometry();
+    if (!g || (!by && e.key !== "Home")) return;
+    e.preventDefault();
+    setMoved(by ? clampPanelMove({ x: movedRef.current.x + by[0], y: movedRef.current.y + by[1] }, g.natural, g.room) : { x: 0, y: 0 });
+    keepShare();
+  };
+
   // ---- The handle: drag to resize, tap to step, hold to see through ----
   const drag = useRef<{ id: number; x: number; w: number; next: number | null; moved: boolean; peek: boolean; timer: number; frame: number } | null>(null);
   const endDrag = (e: React.PointerEvent) => {
@@ -351,9 +422,11 @@ export function MushafSidePanel({
   return (
     <section
       ref={panel}
-      className={`dithar-wm-float${dragPx !== null ? " is-resizing" : ""}${peeking ? " is-peeking" : ""}`}
-      style={box ? { width, top: box.top, height: box.height } : { width }}
+      className={`dithar-wm-float${dragPx !== null ? " is-resizing" : ""}${peeking ? " is-peeking" : ""}${moving ? " is-moving" : ""}`}
+      style={{ ...(box ? { width, top: box.top, height: box.height } : { width }), ...(moved.x || moved.y ? { translate: `${moved.x}px ${moved.y}px` } : {}) }}
       data-aligned={box ? "" : undefined}
+      data-movable={movable ? "" : undefined}
+      data-moved={moved.x || moved.y ? `${moved.x},${moved.y}` : undefined}
       data-side={side}
       data-width={widthName ?? "custom"}
       data-compact={width < COMPACT_BELOW ? "" : undefined}
@@ -365,7 +438,10 @@ export function MushafSidePanel({
     >
       <header
         className="dithar-wm-float-head"
-        title={t.holdHint}
+        title={move ? `${move.hint} · ${t.holdHint}` : t.holdHint}
+        tabIndex={move ? 0 : undefined}
+        aria-description={move ? move.hint : undefined}
+        onKeyDown={onMoveKey}
         onContextMenu={noMenu}
         onPointerDown={(e) => {
           if (e.button !== 0 || (e.target as Element).closest("[data-wm-close]")) return;
@@ -373,16 +449,36 @@ export function MushafSidePanel({
           hold.current = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: window.setTimeout(() => setPeeking(true), HOLD_MS) };
         }}
         onPointerMove={(e) => {
+          const m = moveDrag.current;
+          if (m && e.pointerId === m.id) {
+            const g = geometry();
+            if (g) setMoved(clampPanelMove({ x: m.ox + e.clientX - m.x, y: m.oy + e.clientY - m.y }, g.natural, g.room));
+            return;
+          }
           const h = hold.current;
           if (!h || e.pointerId !== h.id || peeking) return;
           if (Math.hypot(e.clientX - h.x, e.clientY - h.y) > HOLD_SLOP) {
             window.clearTimeout(h.timer);
             hold.current = null;
+            // Moved, not held: a movable panel follows the finger from where it was pressed.
+            if (movable) {
+              moveDrag.current = { id: e.pointerId, x: h.x, y: h.y, ox: movedRef.current.x, oy: movedRef.current.y };
+              setMoving(true);
+            }
           }
         }}
-        onPointerUp={endHold}
-        onPointerCancel={endHold}
-        onLostPointerCapture={endHold}
+        onPointerUp={(e) => {
+          endMove(e);
+          endHold(e);
+        }}
+        onPointerCancel={(e) => {
+          endMove(e);
+          endHold(e);
+        }}
+        onLostPointerCapture={(e) => {
+          endMove(e);
+          endHold(e);
+        }}
         data-wm-hold=""
       >
         <h2 className="dithar-wm-float-title">
@@ -545,16 +641,99 @@ export function WordMeaningsFloat({
  * The closed list, on a phone: a small, quiet book icon in a spot that touches nothing of the page
  * (lib/wordMeanings.ts findWordIconSpot). A tap brings the list back as it was.
  */
-export function WordMeaningsIcon({ left, top, size, ring = true, onOpen, label, title }: { left: number; top: number; size: number; /** Its invisible 44 px tap ring (off where only the icon itself fits beside the page). */ ring?: boolean; onOpen: () => void; label?: string; title?: string }) {
+/** How far a finger must travel on the icon before it is a drag rather than a tap. */
+export const WORD_ICON_DRAG_PX = 8;
+const ICON_KEY_STEP = 16;
+
+export function WordMeaningsIcon({
+  left,
+  top,
+  size,
+  ring = true,
+  onOpen,
+  onMoved,
+  label,
+  title,
+}: {
+  left: number;
+  top: number;
+  size: number;
+  /** Its invisible 44 px tap ring (off where only the icon itself fits beside the page). */
+  ring?: boolean;
+  onOpen: () => void;
+  /** Where it was dragged (or moved with the arrow keys) to, in the same coordinates as [left]/[top]. Without it, it stays put. */
+  onMoved?: (left: number, top: number) => void;
+  label?: string;
+  title?: string;
+}) {
   const { language } = useLanguage();
   const t = quranLabels[language];
+  // A finger on it: a tap until it travels WORD_ICON_DRAG_PX; then it follows the finger, and the click that ends it opens nothing.
+  const press = useRef<{ id: number; x: number; y: number; dragging: boolean } | null>(null);
+  const swallowClick = useRef(false);
+  const [drag, setDrag] = useState<{ dx: number; dy: number } | null>(null);
+  const within = (el: HTMLElement, dx: number, dy: number) => {
+    const room = el.offsetParent as HTMLElement | null;
+    if (!room) return { dx, dy };
+    const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+    return { dx: clamp(dx, -left, room.clientWidth - size - left), dy: clamp(dy, -top, room.clientHeight - size - top) };
+  };
   return (
     <button
       type="button"
       className={ring ? "dithar-wm-icon" : "dithar-wm-icon dithar-wm-icon--tight"}
-      style={{ left, top, width: size, height: size }}
+      style={{ left, top, width: size, height: size, transform: drag ? `translate(${drag.dx}px, ${drag.dy}px)` : undefined, touchAction: onMoved ? "none" : undefined }}
+      data-wm-icon-dragging={drag ? "" : undefined}
+      onPointerDown={(e) => {
+        if (!onMoved || (e.pointerType === "mouse" && e.button !== 0)) return;
+        press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false };
+        swallowClick.current = false;
+      }}
+      onPointerMove={(e) => {
+        const p = press.current;
+        if (!p || p.id !== e.pointerId) return;
+        const dx = e.clientX - p.x;
+        const dy = e.clientY - p.y;
+        if (!p.dragging) {
+          if (Math.hypot(dx, dy) < WORD_ICON_DRAG_PX) return;
+          p.dragging = true;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Not captured: it still follows while the finger stays on it.
+          }
+        }
+        e.stopPropagation();
+        setDrag(within(e.currentTarget, dx, dy));
+      }}
+      onPointerUp={(e) => {
+        const p = press.current;
+        press.current = null;
+        if (!p || p.id !== e.pointerId || !p.dragging) return;
+        e.stopPropagation();
+        swallowClick.current = true;
+        const d = within(e.currentTarget, e.clientX - p.x, e.clientY - p.y);
+        setDrag(null);
+        onMoved?.(left + d.dx, top + d.dy);
+      }}
+      onPointerCancel={() => {
+        press.current = null;
+        setDrag(null);
+      }}
+      onKeyDown={(e) => {
+        if (!onMoved) return;
+        const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onMoved(left + step[0] * ICON_KEY_STEP, top + step[1] * ICON_KEY_STEP);
+      }}
       onClick={(e) => {
         e.stopPropagation();
+        if (swallowClick.current) {
+          swallowClick.current = false;
+          return;
+        }
         onOpen();
       }}
       aria-label={label ?? t.wordMeaningsOpen}

@@ -9,6 +9,7 @@ import { Check, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import { DeviceFrame } from "./DeviceFrame";
 import { AppShell } from "./AppShell";
 import { HifzAssessment } from "./HifzAssessment";
+import type { AssessmentOutcome } from "./HifzAssessment";
 import { useLanguage } from "../theme/LanguageContext";
 import { useBackDismiss } from "../lib/backOverlays";
 import { hifzPlanLabels, amountKey, count, duration } from "../data/hifzPlanLabels";
@@ -21,7 +22,7 @@ import { loadHifzMemorized } from "../lib/hifzMemorized";
 import type { HifzMemorizedState } from "../lib/hifzMemorized";
 import { SURAH_META } from "../lib/quranMeta";
 import { AMOUNT_STEPS, OUTCOMES, dayNumber, loadHifzPlan, saveHifzPlan, stepBy } from "../lib/hifzPlanModel";
-import type { AssessmentPassage, HifzPlanState, Outcome, PlanSettings, Task, Track } from "../lib/hifzPlanModel";
+import type { HifzPlanState, Outcome, PlanSettings, Task, Track } from "../lib/hifzPlanModel";
 import {
   acceptCycle,
   addToToday,
@@ -307,10 +308,10 @@ export function HifzPlanScreen({ onBack, onMemorized, onMethods, onTestNew, onDa
       commit({ ...plan, setupDraft: { ...plan.setupDraft, ...change } });
       setEditingQ(null);
     };
-    const finish = (capacity: number | null, passages: AssessmentPassage[] | null) => {
+    const finish = (capacity: number | null, result: AssessmentOutcome | null) => {
       const settings: PlanSettings = settingsFromDraft(plan.setupDraft, answers, mem.ranges);
       let next = startPlan(plan, settings, method, answers, capacity, clock(), mem.ranges);
-      if (passages) next = { ...next, assessments: [...next.assessments, { at: clock(), passages }] };
+      if (result) next = { ...next, assessments: [...next.assessments, { at: clock(), ...result }] };
       next = { ...next, cycleDays: next.cycleDays ?? defaultCycle(method) };
       commit(next);
       setView("proposal");
@@ -319,7 +320,12 @@ export function HifzPlanScreen({ onBack, onMemorized, onMethods, onTestNew, onDa
       return frame(
         t.title,
         () => setView("setup"),
-        <HifzAssessment ranges={mem.ranges} onDone={(ps) => finish(capacityFromAssessment(ps), ps)} onSkip={() => finish(null, null)} />,
+        <HifzAssessment
+          ranges={mem.ranges}
+          earlier={plan.assessments.flatMap((a) => [...a.passages, ...(a.known ?? [])])}
+          onDone={(r) => finish(r.passages.length ? capacityFromAssessment(r.passages) : null, r)}
+          onSkip={() => finish(null, null)}
+        />,
         "assess",
       );
     }

@@ -240,6 +240,20 @@
 .dithar-wm-float[data-side="right"] {
   right: max(10px, calc(env(safe-area-inset-right) + 10px));
 }
+/* A movable panel (the page's Tafsir, 2026-12-07): dragged by its header, which the browser then never
+   scrolls or zooms; focused from the keyboard, the arrow keys move it, shown by a gold ring. */
+.dithar-wm-float[data-movable] .dithar-wm-float-head {
+  touch-action: none;
+  cursor: grab;
+}
+.dithar-wm-float.is-moving .dithar-wm-float-head {
+  cursor: grabbing;
+}
+.dithar-wm-float[data-movable] .dithar-wm-float-head:focus-visible {
+  outline: none;
+  border-radius: 14px 14px 0 0;
+  box-shadow: inset 0 0 0 2px var(--color-gold);
+}
 @keyframes dithar-wm-float-in {
   0% { opacity: 0; }
   100% { opacity: 1; }

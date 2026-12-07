@@ -131,6 +131,18 @@ object EncouragementPlan {
         return Due(newest, expired)
     }
 
+    /**
+     * Without "Alarms & reminders" the alarm is inexact, and Android may deliver it up to about 75% of
+     * its lead time late (hours, for a time armed the evening before). Then the alarm is set for
+     * halfway to [at] instead — even delivered late it arrives before [at] — and re-armed from there,
+     * until [at] is at most this far ahead: then at most ~15 minutes late.
+     */
+    const val INEXACT_STEP_MILLIS = 20 * 60_000L
+
+    /** When to set the alarm for a time [at]: [at] itself when exact or near; otherwise halfway there (see [INEXACT_STEP_MILLIS]). */
+    fun wakeAt(at: Long, now: Long, exact: Boolean): Long =
+        if (exact || at - now <= INEXACT_STEP_MILLIS) at else now + (at - now) / 2
+
     /** When to look again: the next planned time, or the end of a wait when a slot is still pending. */
     fun next(slots: List<EncouragementSlot>, now: Long, posted: Set<String>, waitUntil: Long, card: Boolean = false): Long? {
         val upcoming = slots.filter { it.key !in posted && it.at > now + EARLY_MILLIS }.minOfOrNull { it.at }
@@ -336,6 +348,7 @@ object EncouragementScheduler {
             store.appProgress = WirdDay(p.optString("morning", "none"), p.optString("evening", "none"))
         }
         val manager = context.getSystemService(NotificationManager::class.java)
+        if (store.enabled) createChannels(context, store.language == "en")
         // Only the chosen display is ever on show (and nothing when off).
         if (!store.enabled || store.display != EncouragementPlan.DISPLAY_ALERT) manager.cancel(NOTIFICATION_ID)
         if (!store.enabled || store.display != EncouragementPlan.DISPLAY_CARD) {
@@ -392,9 +405,11 @@ object EncouragementScheduler {
             return null
         }
         val exact = AudioAdhkarScheduler.canScheduleExact(context)
-        if (exact) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
-        else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
-        EncouragementTrace.log(context, "arm", "${if (exact) "exact" else "inexact"} at ${EncouragementTrace.time(at)} waitUntil=${store.waitUntil}")
+        // Inexact: a step towards [at], re-armed when it fires (deliver finds nothing due yet and arms again).
+        val wake = EncouragementPlan.wakeAt(at, now, exact)
+        if (exact) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wake, p)
+        else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wake, p)
+        EncouragementTrace.log(context, "arm", "${if (exact) "exact" else "inexact"} at ${EncouragementTrace.time(at)}${if (wake != at) " (step ${EncouragementTrace.time(wake)})" else ""} waitUntil=${store.waitUntil}")
         return at
     }
 
@@ -521,21 +536,7 @@ object EncouragementScheduler {
     private fun postCard(context: Context, manager: NotificationManager, store: EncouragementStore, card: EncouragementCard, now: Long) {
         val message = store.messages.firstOrNull { it.id == card.messageId }
             ?: return EncouragementTrace.log(context, "card", "not posted: message #${card.messageId} missing (messages=${store.messages.size})")
-        val en = store.language == "en"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CARD_CHANNEL, if (en) "Lock-screen reminder card" else "بطاقة التذكير على شاشة القفل", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = if (en) "A quiet card with a reminder to remember Allah, renewed through the day" else "بطاقة هادئة تذكّر بذكر الله وتتجدد خلال اليوم"
-                // Default importance so it may show on the lock screen (phones may hide "silent" ones there);
-                // with no sound, vibration or light it never alerts, and its group keeps it from popping up.
-                setSound(null, null)
-                enableVibration(false)
-                vibrationPattern = null
-                enableLights(false)
-                setShowBadge(false)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            }
-            manager.createNotificationChannel(channel)
-        }
+        createCardChannel(manager, store.language == "en")
         val titles = try { JSONObject(store.titlesJson) } catch (_: Exception) { JSONObject() }
         val title = titles.optString(card.title).ifEmpty { "DITHAR" }
         @Suppress("DEPRECATION")
@@ -569,6 +570,39 @@ object EncouragementScheduler {
         }
     }
 
+    /**
+     * Both channels, as soon as the reminders are on: they then show in the phone's notification
+     * settings (HONOR lists a channel only once it exists) before the first message. Re-creating an
+     * existing channel only renames it (the interface language); what the user set there is kept.
+     */
+    fun createChannels(context: Context, en: Boolean) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        createCardChannel(manager, en)
+        createAlertChannel(manager, en)
+        EncouragementTrace.log(context, "channels", "${EncouragementTrace.channel(manager, CARD_CHANNEL)} ${EncouragementTrace.channel(manager, CHANNEL)}")
+    }
+
+    private fun createCardChannel(manager: NotificationManager, en: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(CARD_CHANNEL, if (en) "Lock-screen reminder card" else "بطاقة التذكير على شاشة القفل", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = if (en) "A quiet card with a reminder to remember Allah, renewed through the day" else "بطاقة هادئة تذكّر بذكر الله وتتجدد خلال اليوم"
+            // Default importance so it may show on the lock screen (phones may hide "silent" ones there);
+            // with no sound, vibration or light it never alerts, and its group keeps it from popping up.
+            setSound(null, null)
+            enableVibration(false)
+            vibrationPattern = null
+            enableLights(false)
+            setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun createAlertChannel(manager: NotificationManager, en: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, if (en) "Encouragement & Dhikr reminders" else "تذكيرات التشجيع والذكر", NotificationManager.IMPORTANCE_DEFAULT))
+    }
+
     private fun isActive(manager: NotificationManager, id: Int): Boolean? = try { manager.activeNotifications.any { it.id == id } } catch (_: Exception) { null }
 
     private fun cardDismissIntent(context: Context, key: String): PendingIntent = PendingIntent.getBroadcast(
@@ -577,11 +611,8 @@ object EncouragementScheduler {
     )
 
     private fun post(context: Context, store: EncouragementStore, d: EncouragementPlan.Decision.Post, slot: EncouragementSlot, now: Long) {
-        val en = store.language == "en"
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, if (en) "Encouragement & Dhikr reminders" else "تذكيرات التشجيع والذكر", NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        createAlertChannel(manager, store.language == "en")
         val titles = try { JSONObject(store.titlesJson) } catch (_: Exception) { JSONObject() }
         val title = titles.optString(d.title).ifEmpty { "DITHAR" }
         @Suppress("DEPRECATION")
@@ -594,6 +625,8 @@ object EncouragementScheduler {
             .setContentIntent(NotificationRoutes.openIntent(context, NotificationRoutes.PRAYER))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            // Shown in full on the lock screen too, as the card is (the phone's own settings still decide).
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
         // Gone when its time is over (its period ended, or the next time came): never a morning message in the evening.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter((slot.until - now).coerceAtLeast(60_000L))
         try {

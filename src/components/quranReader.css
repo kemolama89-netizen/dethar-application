@@ -320,14 +320,17 @@
     -9px 0 0 -3px var(--mushaf-leaf-3),
     -10px 0 0 -3px var(--mushaf-leaf-line);
 }
-/* The page and its number keep 7px at the leaves' side (QuranReaderScreen.tsx LEAF_EDGES_PX) and the slim
-   margin at the other: the page is as large as the screen allows with its leaves showing. A zoomed page is
-   centred as before. */
+/* The page and its number keep at least 7px at the leaves' side (QuranReaderScreen.tsx LEAF_EDGES_PX) and the
+   slim margin at the other: the page is as large as the screen allows with its leaves showing. Where the
+   screen is wider than the page (a tablet or iPad, 2026-12-07), the page is centred — the same place on
+   every page, right-hand or left-hand — instead of hugging the leaves' side, which moved it from side to
+   side at each turn. --mushaf-sheet-w is the page's own width (set by the reader on each leaf); without it,
+   exactly 7px as before. A zoomed page is centred as before. */
 .dithar-quran-immersive .dithar-mushaf-leaf[data-leaf-side="right"] {
-  margin-right: 7px;
+  margin-right: max(7px, calc((100% - var(--mushaf-sheet-w, 100%)) / 2));
 }
 .dithar-quran-immersive .dithar-mushaf-leaf[data-leaf-side="left"] {
-  margin-left: 7px;
+  margin-left: max(7px, calc((100% - var(--mushaf-sheet-w, 100%)) / 2));
 }
 .dithar-quran-immersive .dithar-mushaf-body[data-zoomed] .dithar-mushaf-leaf {
   margin: auto;

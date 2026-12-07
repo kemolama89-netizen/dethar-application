@@ -106,7 +106,25 @@ describe("HifzPlanScreen", () => {
     expect($("[data-hifz-all-done]")).not.toBeNull();
   });
 
-  it("the first estimate: text from the Mushaf source, hidden by the user, rated by the user", async () => {
+  const textLoaded = async () =>
+    act(async () => {
+      await import("../lib/quranText");
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  const shownPassage = () => {
+    const [surah, range] = $("[data-hifz-assess-passage]")!.dataset.hifzAssessPassage!.split(":");
+    const [from, to] = range.split("-").map(Number);
+    return { surah: Number(surah), from, to };
+  };
+  const ratePassage = (outcome: string) => {
+    click('[data-hifz-assess-time="5"]');
+    click("[data-hifz-assess-hide]");
+    expect($("[data-hifz-assess-text='hidden']")).not.toBeNull();
+    click(`[data-hifz-assess-outcome="${outcome}"]`);
+  };
+
+  // 2026-12-07: adaptive, from the long surahs only, self-assessed.
+  it("the first estimate: long-surah passages with their text from the Mushaf source, adaptive, rated by the user", async () => {
     answers({ situation: "new", startFrom: "amma" });
     setup("balanced-review", "30", () => {
       click('[data-hifz-plan-days="5"]');
@@ -114,26 +132,81 @@ describe("HifzPlanScreen", () => {
       click('[data-hifz-plan-assess="take"]');
     });
     click("[data-hifz-plan-continue]");
-    await act(async () => {
-      await import("../lib/quranText");
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await textLoaded();
     const { verseForSharing } = await import("../lib/quranText");
-    expect($("[data-hifz-assess-text='shown']")!.textContent).toContain(verseForSharing(103, 1)!);
-    for (let i = 1; i <= 3; i++) {
-      expect($(`[data-hifz-assess="${i}"]`)).not.toBeNull();
-      click('[data-hifz-assess-time="5"]');
-      click("[data-hifz-assess-hide]");
-      expect($("[data-hifz-assess-text='hidden']")).not.toBeNull();
-      click('[data-hifz-assess-outcome="hesitated"]');
-    }
+    // Nothing registered: no strength questions; straight to the first, shortest passage.
+    expect($("[data-hifz-assess='strength']")).toBeNull();
+    expect($("[data-hifz-assess='1']")!.dataset.hifzAssessTier).toBe("0");
+    const first = shownPassage();
+    expect([2, 3, 4, 5, 6, 7]).toContain(first.surah);
+    // The exact stored text of every verse of the reference shown.
+    for (let a = first.from; a <= first.to; a++) expect($("[data-hifz-assess-text='shown']")!.textContent).toContain(verseForSharing(first.surah, a)!);
+    // Comfortable → a longer passage, elsewhere.
+    ratePassage("easy");
+    expect($("[data-hifz-assess='2']")!.dataset.hifzAssessTier).toBe("1");
+    const second = shownPassage();
+    expect(second.surah).not.toBe(first.surah);
+    // Hesitating twice at that length ends it.
+    ratePassage("hesitated");
+    expect($("[data-hifz-assess='3']")!.dataset.hifzAssessTier).toBe("1");
+    ratePassage("hesitated");
+    expect($("[data-hifz-assess='result']")).not.toBeNull();
+    expect($("[data-hifz-assess-comfortable]")!.dataset.hifzAssessComfortable).toBe("0.25");
+    expect($("[data-hifz-assess-coverage]")!.textContent).toContain("لم تسجّل");
+    click("[data-hifz-assess-finish]");
     expect($("[data-hifz-plan='proposal']")).not.toBeNull();
     expect($("[data-hifz-plan-capacity]")).not.toBeNull();
     const p = loadHifzPlan();
     expect(p.capacity.source).toBe("assessment");
-    expect(p.assessments[0].passages).toHaveLength(3);
+    expect(p.assessments[0].passages.map((x) => x.tier)).toEqual([0, 1, 1]);
+    expect(p.assessments[0]).toMatchObject({ comfortablePages: 0.25, strength: null, coveragePages: 0 });
     // a one-year target from zero is not realistic: explained, with an alternative
     expect($("[data-hifz-plan-target-verdict='unrealistic']")).not.toBeNull();
+  });
+
+  it("with registered memorization: its strength first (self-assessed), never a registered passage, and «أعرف هذا المقطع» offers another", async () => {
+    answers({ situation: "several", connected: "from-start" });
+    juz(1, 2, 3, 30);
+    setup("balanced-review", "30", () => {
+      for (const q of ["days", "target", "order"]) {
+        const opt = $(`[data-hifz-plan-${q}]`);
+        if (opt) act(() => opt.click());
+      }
+      click('[data-hifz-plan-assess="take"]');
+    });
+    click("[data-hifz-plan-continue]");
+    await textLoaded();
+    const before = JSON.stringify(loadHifzMemorized());
+    expect($("[data-hifz-assess='strength']")).not.toBeNull();
+    expect(($("[data-hifz-assess-strength-next]") as HTMLButtonElement).disabled).toBe(true);
+    click('[data-hifz-assess-look="often"]');
+    click('[data-hifz-assess-last="longer"]');
+    click("[data-hifz-assess-strength-next]");
+    const registered = loadHifzMemorized().ranges;
+    const seen: { surah: number; from: number; to: number }[] = [];
+    const check = () => {
+      const p = shownPassage();
+      for (const r of registered) expect(r.surah === p.surah && r.from <= p.to && p.from <= r.to, `${p.surah}:${p.from}-${p.to}`).toBe(false);
+      for (const s of seen) expect(s.surah === p.surah && s.from <= p.to && p.from <= s.to).toBe(false);
+      seen.push(p);
+    };
+    check();
+    click("[data-hifz-assess-known]");
+    // Replaced at the same length, not counted.
+    expect($("[data-hifz-assess='1']")!.dataset.hifzAssessTier).toBe("0");
+    check();
+    ratePassage("ok");
+    check();
+    ratePassage("looked");
+    expect($("[data-hifz-assess-strength]")!.dataset.hifzAssessStrength).toBe("needs-much-review");
+    expect(Number($("[data-hifz-assess-coverage]")!.dataset.hifzAssessCoverage)).toBeGreaterThan(60);
+    click("[data-hifz-assess-finish]");
+    const rec = loadHifzPlan().assessments[0];
+    expect(rec.passages).toHaveLength(2);
+    expect(rec.known).toHaveLength(1);
+    expect(rec.strength).toMatchObject({ look: "often", lastRevision: "longer", result: "needs-much-review" });
+    // The user's memorization records are untouched by the estimate.
+    expect(JSON.stringify(loadHifzMemorized())).toBe(before);
   });
 
   it("Five Fortresses shows its own sections; postponing is not a revision", () => {

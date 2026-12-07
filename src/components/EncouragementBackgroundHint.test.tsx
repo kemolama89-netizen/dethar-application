@@ -13,6 +13,8 @@ const native = vi.hoisted(() => ({
     getDiagnostics: vi.fn(),
     openBackgroundLaunchSettings: vi.fn(async () => {}),
     requestPermissions: vi.fn(async () => ({})),
+    canScheduleExactAlarms: vi.fn(async () => ({ granted: false })),
+    openExactAlarmSettings: vi.fn(async () => {}),
   },
 }));
 vi.mock("../lib/audioAdhkarNative", () => ({ AudioAdhkarNative: native.plugin, isAudioAdhkarNativeAvailable: () => true }));
@@ -49,6 +51,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   native.managed = true;
   native.plugin.getDiagnostics.mockImplementation(async () => ({ backgroundLaunchManaged: native.managed }));
+  native.plugin.canScheduleExactAlarms.mockImplementation(async () => ({ granted: false }));
   container = document.createElement("div");
   document.body.appendChild(container);
 });
@@ -91,5 +94,45 @@ describe("the HONOR App launch hint in the Encouragement & Dhikr settings", () =
     act(() => root.unmount());
     await mount();
     expect(hint()).toBeNull();
+  });
+});
+
+describe("asking for «Alarms & reminders» when the Encouragement & Dhikr reminders are switched on", () => {
+  const master = () => encouragement().querySelector<HTMLButtonElement>('[role="switch"]')!;
+  const tap = async () => {
+    await act(async () => {
+      master().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+  };
+
+  it("opens Android's page on an enable tap when exact alarms aren't allowed, after the notification permission", async () => {
+    await mount();
+    await tap();
+    expect(master().getAttribute("aria-checked")).toBe("true");
+    expect(native.plugin.requestPermissions).toHaveBeenCalledTimes(1);
+    expect(native.plugin.canScheduleExactAlarms).toHaveBeenCalledTimes(1);
+    expect(native.plugin.openExactAlarmSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't open it when already allowed, nor when switching off", async () => {
+    native.plugin.canScheduleExactAlarms.mockImplementation(async () => ({ granted: true }));
+    await mount();
+    await tap();
+    expect(native.plugin.openExactAlarmSettings).not.toHaveBeenCalled();
+    native.plugin.canScheduleExactAlarms.mockClear();
+    await tap();
+    expect(master().getAttribute("aria-checked")).toBe("false");
+    expect(native.plugin.canScheduleExactAlarms).not.toHaveBeenCalled();
+    expect(native.plugin.openExactAlarmSettings).not.toHaveBeenCalled();
+  });
+
+  it("switches on even when the check fails (an older app build)", async () => {
+    native.plugin.canScheduleExactAlarms.mockImplementation(async () => {
+      throw new Error("not implemented");
+    });
+    await mount();
+    await tap();
+    expect(master().getAttribute("aria-checked")).toBe("true");
+    expect(native.plugin.openExactAlarmSettings).not.toHaveBeenCalled();
   });
 });

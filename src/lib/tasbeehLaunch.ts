@@ -46,6 +46,15 @@ export const saveVoicePreferred = (on: boolean) => writeFlag(VOICE_PREFERRED_KEY
 export const floatingHintSeen = () => readFlag(HINT_SEEN_KEY, false);
 export const markFloatingHintSeen = () => writeFlag(HINT_SEEN_KEY, true);
 
+/**
+ * The user turned down «الظهور فوق التطبيقات» (2026-12-07): the tab then opens the in-app counter
+ * without sending them to Android's page again on every tap. Granted later — from the in-app
+ * counter's line, Settings → السبحة, or the hint — clears it, and the tab floats again.
+ */
+const OVERLAY_DECLINED_KEY = "dithar:tasbeeh:overlayDeclined:v1";
+export const overlayPermissionDeclined = () => readFlag(OVERLAY_DECLINED_KEY, false);
+export const saveOverlayPermissionDeclined = (declined: boolean) => writeFlag(OVERLAY_DECLINED_KEY, declined);
+
 /** Where the tab goes, without side effects. */
 export function tasbeehLaunchTarget(): TasbeehLaunch {
   if (!isFloatingTasbeehAvailable() || !loadFloatingPreferred() || loadVoicePreferred()) return "in-app";
@@ -53,16 +62,23 @@ export function tasbeehLaunchTarget(): TasbeehLaunch {
 }
 
 /**
- * Shows the floating counter. Resolves "in-app" when it can't appear — the permission was
- * refused, or the bridge failed — so the caller always shows a counter of some kind.
- * With [askPermission] (only from the first-tap hint's «متابعة») Android's permission
- * screen is opened first if needed; otherwise the user is never sent there unasked.
+ * Shows the floating counter — the real one, drawn by Android over every app and still there
+ * once DITHAR's own screen is closed (FloatingTasbeehService). Resolves "in-app" when it can't
+ * appear — the permission refused, or the bridge failed — so the caller always shows a counter.
+ * When the overlay permission is missing, Android's page for it is opened first (2026-12-07:
+ * requested when needed), unless the user already turned it down there ([overlayPermissionDeclined]):
+ * then straight to the in-app counter, whose own line still offers it. [askPermission] true (the
+ * first-tap hint's «متابعة», an explicit choice) asks even after an earlier refusal.
  */
-export async function showFloatingTasbeeh(askPermission = false): Promise<"floating" | "in-app"> {
+export async function showFloatingTasbeeh(askPermission = !overlayPermissionDeclined()): Promise<"floating" | "in-app"> {
   try {
     if (askPermission) {
       const { granted } = await FloatingTasbeeh.isOverlayPermissionGranted();
-      if (!granted && !(await FloatingTasbeeh.requestOverlayPermission()).granted) return "in-app";
+      if (!granted) {
+        const asked = await FloatingTasbeeh.requestOverlayPermission();
+        saveOverlayPermissionDeclined(!asked.granted);
+        if (!asked.granted) return "in-app";
+      }
     }
     const { shown } = await FloatingTasbeeh.activate();
     return shown ? "floating" : "in-app";

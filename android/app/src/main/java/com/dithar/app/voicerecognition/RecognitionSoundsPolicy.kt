@@ -58,6 +58,14 @@ object RecognitionSoundsPolicy {
 
     fun muteWhileListening(recognitionSounds: Boolean?): Boolean = recognitionSounds != true
 
+    /**
+     * How long (ms) the streams stay muted after Voice Tasbeeh stops listening (stopped, idle, or the
+     * screen left). The recognition service plays its closing tone on its own, a moment AFTER
+     * cancel()/destroy() returns — undone at once, as before 2026-12-07, that tone was heard each
+     * time Voice Tasbeeh stopped. A new listening session within this time keeps the mute instead.
+     */
+    const val UNMUTE_AFTER_STOP_MS = 1_500L
+
     /** A mute is kept only if it left the ringer mode as it was. */
     fun keepMute(ringerModeBefore: Int, ringerModeAfter: Int): Boolean = ringerModeBefore == ringerModeAfter
 

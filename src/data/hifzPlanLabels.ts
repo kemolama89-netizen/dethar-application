@@ -14,8 +14,9 @@ const AR = {
   month: { one: "شهر", two: "شهران", twoGen: "شهرين", few: "أشهر", many: "شهرًا" },
   year: { one: "سنة", two: "سنتان", twoGen: "سنتين", few: "سنوات", many: "سنة" },
   passage: { one: "مقطع واحد", two: "مقطعان", twoGen: "مقطعين", few: "مقاطع", many: "مقطعًا" },
+  page: { one: "صفحة واحدة", two: "صفحتان", twoGen: "صفحتين", few: "صفحات", many: "صفحة" },
 } satisfies Record<string, Forms>;
-const EN = { day: "day", minute: "min", month: "month", year: "year", passage: "passage" } as const;
+const EN = { day: "day", minute: "min", month: "month", year: "year", passage: "passage", page: "page" } as const;
 /** The author's pipes are weekdays, from Saturday (0) to Friday (6). */
 const AR_WEEKDAYS = ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"];
 const EN_WEEKDAYS = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
@@ -100,7 +101,27 @@ type L = {
   assessYes: string;
   assessSkip: string;
   // assessment
-  assessTitle: (i: string, n: string) => string;
+  /** The passage's number and its difficulty step (the adaptive estimate has no fixed count). */
+  assessTitle: (i: string, step: string) => string;
+  assessSteps: readonly string[];
+  assessKnown: string;
+  assessKnownHint: string;
+  assessNoMore: string;
+  strengthTitle: string;
+  strengthIntro: string;
+  qLook: string;
+  lookOpt: Record<"rarely" | "sometimes" | "often", string>;
+  qLastRevision: string;
+  lastRevisionOpt: Record<"week" | "month" | "longer", string>;
+  strengthNext: string;
+  resultTitle: string;
+  resultCoverage: (pages: string) => string;
+  resultCoverageNone: string;
+  resultStrength: Record<"steady" | "needs-review" | "needs-much-review", string>;
+  resultComfortable: (amount: string) => string;
+  resultComfortableNone: string;
+  resultNote: string;
+  resultContinue: string;
   assessRead: string;
   assessTime: string;
   timeOpt: Record<"2" | "5" | "10" | "15" | "20", string>;
@@ -301,10 +322,33 @@ const ar: L = {
   orderSurah: "من سورة أختارها",
   pickSurah: "اختر السورة",
   qAssess: "هل تحب تقديرًا أوليًا لمقدار يناسبك؟",
-  qAssessHint: "ثلاثة مقاطع قصيرة تحفظها ثم تقدّر استحضارك لها. ليس اختبارًا، ولا يُحكم منه على قدرتك؛ هو بداية تتغيّر مع جلساتك.",
+  qAssessHint: "مقاطع من السور الطوال، من خارج محفوظك، تبدأ قصيرة وتطول ما دام استحضارك مريحًا؛ تحفظ كلًّا منها ثم تقدّر استحضارك له بنفسك. وإن كان لك محفوظ مسجّل، سؤالان عن ثباته. ليس اختبارًا، ولا يُحكم منه على قدرتك؛ هو بداية تتغيّر مع جلساتك.",
   assessYes: "نعم، لنجرّب",
   assessSkip: "تخطَّ، وابدأ بمقدار هادئ",
-  assessTitle: (i, n) => `المقطع ${i} من ${n}`,
+  assessTitle: (i, step) => `المقطع ${i} · ${step}`,
+  assessSteps: ["نحو ربع صفحة", "نحو نصف صفحة", "نحو ثلاثة أرباع صفحة", "نحو صفحة"],
+  assessKnown: "أعرف هذا المقطع، أعطني غيره",
+  assessKnownHint: "إن كنت تحفظه أو سبق أن حفظته، نعرض عليك مقطعًا آخر بالطول نفسه.",
+  assessNoMore: "لم يبقَ مقطع آخر بهذا الطول من خارج محفوظك في هذه السور؛ سنكتفي بما سبق.",
+  strengthTitle: "عن محفوظك الحالي",
+  strengthIntro: "سؤالان عن مراجعتك لما سجّلته في «محفوظي»، بتقديرك أنت. مقدار المحفوظ شيء، وثباته شيء آخر.",
+  qLook: "عند مراجعة محفوظك، كم تحتاج إلى النظر في المصحف؟",
+  lookOpt: { rarely: "نادرًا", sometimes: "أحيانًا", often: "كثيرًا" },
+  qLastRevision: "متى راجعت أغلب محفوظك آخر مرة؟",
+  lastRevisionOpt: { week: "خلال الأسبوع الماضي", month: "خلال الشهر الماضي", longer: "منذ أكثر من شهر" },
+  strengthNext: "متابعة",
+  resultTitle: "تقديرك الأولي",
+  resultCoverage: (pages) => `المسجّل في «محفوظي»: نحو ${pages}.`,
+  resultCoverageNone: "لم تسجّل محفوظًا في «محفوظي» بعد.",
+  resultStrength: {
+    steady: "ثبات محفوظك: ثابت، بحسب تقديرك.",
+    "needs-review": "ثبات محفوظك: يحتاج إلى مراجعة منتظمة، بحسب تقديرك.",
+    "needs-much-review": "ثبات محفوظك: يحتاج إلى مراجعة مكثّفة، بحسب تقديرك.",
+  },
+  resultComfortable: (amount) => `الحفظ الجديد: استحضرت بارتياح مقطعًا من ${amount}.`,
+  resultComfortableNone: "الحفظ الجديد: ابدأ بمقدار قصير، ويتّضح ما يناسبك مع جلساتك.",
+  resultNote: "هذه تقديراتك أنت، لا حكم على حفظك؛ وتتغيّر مع جلساتك.",
+  resultContinue: "متابعة إلى الخطة",
   assessRead: "اقرأه وكرّره حتى تحفظه، على مهلك.",
   assessTime: "كم احتجت تقريبًا؟",
   timeOpt: { "2": "دقيقتان أو أقل", "5": "نحو ٥ دقائق", "10": "نحو ١٠ دقائق", "15": "نحو ١٥ دقيقة", "20": "أكثر من ذلك" },
@@ -501,10 +545,33 @@ const en: L = {
   orderSurah: "From a surah I choose",
   pickSurah: "Choose the surah",
   qAssess: "Would you like a first estimate of an amount that suits you?",
-  qAssessHint: "Three short passages to memorize, then you rate your own recall. It isn't a test and doesn't judge your ability — it's a start that changes with your sessions.",
+  qAssessHint: "Passages from the long surahs, outside what you've memorized, starting short and growing while your recall stays comfortable; you memorize each one, then rate your own recall. If you've registered memorization, two questions about how solid it is. It isn't a test and doesn't judge your ability — it's a start that changes with your sessions.",
   assessYes: "Yes, let's try",
   assessSkip: "Skip — start with a gentle amount",
-  assessTitle: (i, n) => `Passage ${i} of ${n}`,
+  assessTitle: (i, step) => `Passage ${i} · ${step}`,
+  assessSteps: ["About a quarter page", "About half a page", "About three quarters of a page", "About a page"],
+  assessKnown: "I know this passage — show another",
+  assessKnownHint: "If you know it or memorized it before, you'll get another passage of the same length.",
+  assessNoMore: "No other passage of this length is left outside your memorization in these surahs; we'll go with what you've done.",
+  strengthTitle: "About what you've memorized",
+  strengthIntro: "Two questions about revising what you registered in «My memorization», in your own estimate. How much you've memorized is one thing; how solid it is is another.",
+  qLook: "When you revise your memorization, how often do you need to look at the Mushaf?",
+  lookOpt: { rarely: "Rarely", sometimes: "Sometimes", often: "Often" },
+  qLastRevision: "When did you last revise most of your memorization?",
+  lastRevisionOpt: { week: "Within the past week", month: "Within the past month", longer: "More than a month ago" },
+  strengthNext: "Continue",
+  resultTitle: "Your first estimate",
+  resultCoverage: (pages) => `Registered in «My memorization»: about ${pages}.`,
+  resultCoverageNone: "Nothing registered in «My memorization» yet.",
+  resultStrength: {
+    steady: "How solid it is: steady, in your own estimate.",
+    "needs-review": "How solid it is: needs regular revision, in your own estimate.",
+    "needs-much-review": "How solid it is: needs intensive revision, in your own estimate.",
+  },
+  resultComfortable: (amount) => `New memorization: you recalled a passage of ${amount.toLowerCase()} comfortably.`,
+  resultComfortableNone: "New memorization: start with a short amount; what suits you will become clear with your sessions.",
+  resultNote: "These are your own estimates, not a judgement of your memorization, and they change with your sessions.",
+  resultContinue: "Continue to the plan",
   assessRead: "Read it and repeat it until you've memorized it, at your own pace.",
   assessTime: "About how long did you need?",
   timeOpt: { "2": "2 minutes or less", "5": "About 5 minutes", "10": "About 10 minutes", "15": "About 15 minutes", "20": "Longer than that" },

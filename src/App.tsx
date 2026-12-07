@@ -36,7 +36,7 @@ import type { WrittenSearchResult } from "./components/WrittenAdhkarSearchScreen
 import type { AudioAdhkarList } from "./components/AudioAdhkarScreen";
 import { startFloatingOpenRouteRequests, startFloatingTasbeehSync } from "./lib/floatingTasbeehSync";
 import { FloatingTasbeeh } from "./lib/floatingTasbeehBridge";
-import { loadVoicePreferred, markFloatingHintSeen, showFloatingTasbeeh, tasbeehLaunchTarget } from "./lib/tasbeehLaunch";
+import { loadVoicePreferred, markFloatingHintSeen, saveOverlayPermissionDeclined, showFloatingTasbeeh, tasbeehLaunchTarget } from "./lib/tasbeehLaunch";
 import { TasbeehFirstTapHint } from "./components/TasbeehFirstTapHint";
 import { isAudioAdhkarNativeAvailable } from "./lib/audioAdhkarNative";
 import { startPrayerNotificationSync, syncPrayerNotifications } from "./lib/prayerNotifications";
@@ -903,6 +903,8 @@ function AppRouter() {
             onDismiss={() => setTasbeehHint(null)}
             onInApp={() => {
               markFloatingHintSeen();
+              // Chose the in-app counter over giving the permission: the tab won't open Android's page unasked.
+              if (tasbeehHint.needsPermission) saveOverlayPermissionDeclined(true);
               setTasbeehHint(null);
               openInAppTasbeeh();
             }}

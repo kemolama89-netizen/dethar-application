@@ -32,7 +32,7 @@ import { useBackDismiss } from "../lib/backOverlays";
 import { FloatingTasbeeh, isFloatingTasbeehAvailable } from "../lib/floatingTasbeehBridge";
 import { pushFloatingSelectedDhikr, readFloatingSelectedDhikr, subscribeFloatingSelectedDhikr } from "../lib/floatingTasbeehSync";
 import { counterBackgroundCss, useCounterBackground } from "../lib/floatingBackgrounds";
-import { loadFloatingPreferred } from "../lib/tasbeehLaunch";
+import { loadFloatingPreferred, saveOverlayPermissionDeclined } from "../lib/tasbeehLaunch";
 import { CounterIcon, Hairline, MicIcon, VeilControl } from "./TasbeehCounterParts";
 import { counterPalette, dhikrFontPx, rgba } from "../lib/counterStyle";
 
@@ -200,6 +200,7 @@ export function TasbeehScreen({ onClose, onOpenSettings, autoListen = false }: T
   async function allowOverlay() {
     try {
       const { granted } = await FloatingTasbeeh.requestOverlayPermission();
+      saveOverlayPermissionDeclined(!granted);
       if (!granted) return;
       setNeedsOverlay(false);
       setVoiceEnabled(false);

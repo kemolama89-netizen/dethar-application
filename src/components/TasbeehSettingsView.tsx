@@ -38,7 +38,7 @@ import {
   useCounterBackground,
   type FloatingBackgroundId,
 } from "../lib/floatingBackgrounds";
-import { loadFloatingPreferred, loadVoicePreferred, saveFloatingPreferred, saveVoicePreferred } from "../lib/tasbeehLaunch";
+import { loadFloatingPreferred, loadVoicePreferred, saveFloatingPreferred, saveOverlayPermissionDeclined, saveVoicePreferred } from "../lib/tasbeehLaunch";
 import { Hairline, MiniVeil } from "./TasbeehCounterParts";
 import { counterPalette } from "../lib/counterStyle";
 
@@ -189,6 +189,7 @@ export function TasbeehSettingsView({ onBack }: { onBack: () => void }) {
       let granted = permissionGranted;
       if (!granted) granted = (await FloatingTasbeeh.requestOverlayPermission()).granted;
       setPermissionGranted(granted);
+      saveOverlayPermissionDeclined(!granted);
       if (!granted) return;
       saveFloatingPreferred(true);
       setFloatingOn(true);

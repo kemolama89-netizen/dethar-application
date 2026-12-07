@@ -200,6 +200,38 @@ class EncouragementPlanTest {
     }
 
     @Test
+    fun exactAlarmsAreSetForTheTimeItself() {
+        assertEquals(t0 + 11 * hour, EncouragementPlan.wakeAt(t0 + 11 * hour, t0, exact = true))
+        // Inexact but near: the time itself too.
+        assertEquals(t0 + EncouragementPlan.INEXACT_STEP_MILLIS, EncouragementPlan.wakeAt(t0 + EncouragementPlan.INEXACT_STEP_MILLIS, t0, exact = false))
+    }
+
+    @Test
+    fun inexactAlarmsStepTowardsTheTimeAndArriveCloseToItEvenWhenAlwaysLate() {
+        // Armed at 22:00 for 09:00 (11 hours ahead), as when DITHAR is closed the evening before.
+        val target = t0 + 11 * hour
+        for (lateness in listOf(0.0, 0.5, 0.75)) {
+            var now = t0
+            var steps = 0
+            while (true) {
+                val wake = EncouragementPlan.wakeAt(target, now, exact = false)
+                // Android may deliver an inexact alarm up to ~75% of its lead time late.
+                val fired = wake + ((wake - now) * lateness).toLong()
+                if (wake == target) {
+                    assertTrue("lateness $lateness: ${(fired - target) / 60_000} min late", fired - target <= 15 * 60_000L)
+                    break
+                }
+                // A step always arrives before the time itself, so nothing is missed.
+                assertTrue("lateness $lateness: step at $fired after $target", fired < target)
+                assertTrue(fired > now)
+                now = fired
+                steps++
+                assertTrue("too many wake-ups: $steps", steps <= 10)
+            }
+        }
+    }
+
+    @Test
     fun parsingDropsBrokenEntries() {
         val slots = org.json.JSONArray("""[{"key":"k","at":1,"date":"$day","period":"morning","until":2},{"key":"","at":1,"date":"d","period":"p","until":2},{"bad":1}]""")
         assertEquals(1, EncouragementPlan.parseSlots(slots).size)

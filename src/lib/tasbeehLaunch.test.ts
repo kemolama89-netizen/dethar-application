@@ -12,7 +12,7 @@ vi.mock("./floatingTasbeehBridge", () => ({
   },
 }));
 import { FloatingTasbeeh } from "./floatingTasbeehBridge";
-import { markFloatingHintSeen, saveFloatingPreferred, saveVoicePreferred, showFloatingTasbeeh, tasbeehLaunchTarget } from "./tasbeehLaunch";
+import { markFloatingHintSeen, overlayPermissionDeclined, saveFloatingPreferred, saveOverlayPermissionDeclined, saveVoicePreferred, showFloatingTasbeeh, tasbeehLaunchTarget } from "./tasbeehLaunch";
 
 beforeEach(() => {
   localStorage.clear();
@@ -51,10 +51,46 @@ describe("showFloatingTasbeeh", () => {
     expect(FloatingTasbeeh.requestOverlayPermission).not.toHaveBeenCalled();
   });
 
-  it("without the permission it never opens Android's settings unasked: in-app instead", async () => {
+  it("the floating counter can't appear though permitted (native refused it): in-app", async () => {
     vi.mocked(FloatingTasbeeh.activate).mockResolvedValue({ shown: false });
     expect(await showFloatingTasbeeh()).toBe("in-app");
     expect(FloatingTasbeeh.requestOverlayPermission).not.toHaveBeenCalled();
+  });
+
+  // 2026-12-07: the permission is requested when needed, instead of falling back to the in-app counter for good.
+  it("without the permission, the tab asks Android for it; granted → the floating counter", async () => {
+    vi.mocked(FloatingTasbeeh.isOverlayPermissionGranted).mockResolvedValue({ granted: false });
+    expect(await showFloatingTasbeeh()).toBe("floating");
+    expect(FloatingTasbeeh.requestOverlayPermission).toHaveBeenCalledTimes(1);
+    expect(FloatingTasbeeh.activate).toHaveBeenCalledTimes(1);
+    expect(overlayPermissionDeclined()).toBe(false);
+  });
+
+  it("refused → in-app now, and later taps go straight to the in-app counter without asking again", async () => {
+    vi.mocked(FloatingTasbeeh.isOverlayPermissionGranted).mockResolvedValue({ granted: false });
+    vi.mocked(FloatingTasbeeh.requestOverlayPermission).mockResolvedValue({ granted: false });
+    vi.mocked(FloatingTasbeeh.activate).mockResolvedValue({ shown: false });
+    expect(await showFloatingTasbeeh()).toBe("in-app");
+    expect(FloatingTasbeeh.activate).not.toHaveBeenCalled();
+    expect(overlayPermissionDeclined()).toBe(true);
+    vi.mocked(FloatingTasbeeh.requestOverlayPermission).mockClear();
+    expect(await showFloatingTasbeeh()).toBe("in-app");
+    expect(FloatingTasbeeh.requestOverlayPermission).not.toHaveBeenCalled();
+  });
+
+  it("granted later outside the tab (Android's settings): floats again despite the earlier refusal", async () => {
+    saveOverlayPermissionDeclined(true);
+    // Native checks the permission itself on activate.
+    expect(await showFloatingTasbeeh()).toBe("floating");
+    expect(FloatingTasbeeh.requestOverlayPermission).not.toHaveBeenCalled();
+  });
+
+  it("the hint's «متابعة» asks even after an earlier refusal, and a grant clears it", async () => {
+    saveOverlayPermissionDeclined(true);
+    vi.mocked(FloatingTasbeeh.isOverlayPermissionGranted).mockResolvedValue({ granted: false });
+    expect(await showFloatingTasbeeh(true)).toBe("floating");
+    expect(FloatingTasbeeh.requestOverlayPermission).toHaveBeenCalledTimes(1);
+    expect(overlayPermissionDeclined()).toBe(false);
   });
 
   it("from the hint's «متابعة»: asks for the permission first; refused → in-app, and nothing is activated", async () => {

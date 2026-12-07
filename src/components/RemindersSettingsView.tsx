@@ -176,8 +176,15 @@ function EncouragementCard({ t, native }: { t: (typeof reminderLabels)["ar"]; na
     saveEncouragementSettings(next);
   };
   async function toggle() {
-    if (!settings.enabled && isAudioAdhkarNativeAvailable()) await AudioAdhkarNative.requestPermissions({ permissions: ["notifications"] }).catch(() => {});
+    const enabling = !settings.enabled;
+    if (enabling && isAudioAdhkarNativeAvailable()) await AudioAdhkarNative.requestPermissions({ permissions: ["notifications"] }).catch(() => {});
     update({ ...settings, enabled: !settings.enabled });
+    // On an explicit enable tap only: without "Alarms & reminders" Android may deliver them late, so
+    // its page opens (Android 12+). Declined, they still come close to their times (EncouragementPlan.wakeAt).
+    if (enabling && isAudioAdhkarNativeAvailable()) {
+      const exact = await AudioAdhkarNative.canScheduleExactAlarms().catch(() => ({ granted: true }));
+      if (!exact.granted) await AudioAdhkarNative.openExactAlarmSettings().catch(() => {});
+    }
   }
   const done = { morning: activity.wirds.includes("morning"), evening: activity.wirds.includes("evening") };
   const stopped = done.morning && done.evening ? el.stopped.both : done.morning ? el.stopped.morning : done.evening ? el.stopped.evening : null;

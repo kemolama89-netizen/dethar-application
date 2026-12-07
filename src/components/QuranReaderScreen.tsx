@@ -40,7 +40,9 @@ import { WordMeaningsIcon } from "./MushafWordMeanings";
 import { PageTafsirFloat } from "./MushafPageTafsir";
 import { findWordIconSpot } from "../lib/wordMeanings";
 import { loadPageTafsir, loadPageTafsirBook, loadPageTafsirOn, loadPageTafsirPanelOpen, savePageTafsirBook, savePageTafsirOn, savePageTafsirPanelOpen, type PageTafsir } from "../lib/pageTafsir";
+import { iconPlaceFromShare, iconPlaceShare, loadPageTafsirIconPlace, savePageTafsirIconPlace, settleIcon } from "../lib/pageTafsir";
 import type { TafsirBook } from "../lib/tafsirBooks";
+import { mushafPageGaps } from "../lib/mushafPlacement";
 
 // Basa'ir, the verse and its Tafsir, loads only when opened: the reading experience never pays for it.
 const VerseTafsirView = lazy(() => import("./basair/TafsirReadingView").then((m) => ({ default: m.VerseTafsirView })));
@@ -605,7 +607,7 @@ function MushafSheet({
     press.current = null;
   };
   return (
-    <div className="dithar-mushaf-leaf" style={style} data-quran-leaf={page} data-leaf-side={folioSide(page)}>
+    <div className="dithar-mushaf-leaf" style={{ ...style, ...sheetWidthVar(width) }} data-quran-leaf={page} data-leaf-side={folioSide(page)}>
       {failed ? (
         <p className="m-auto px-4 py-10 text-center text-[13px]" style={{ color: "var(--color-text-muted)", width: width || undefined }} role="alert" data-quran-load-error="">
           {t.loadError}
@@ -746,6 +748,11 @@ function MushafArt({ page, onFailed }: { page: number; onFailed?: (page: number)
  * even pages' at the bottom left.
  */
 const folioSide = (page: number): "right" | "left" => (page % 2 === 1 ? "right" : "left");
+/**
+ * The page's width for its leaf's CSS (quranReader.css .dithar-mushaf-leaf[data-leaf-side]): with room to
+ * spare (a tablet, an iPad) the page is centred, the same on every page; without it, 7px at the leaves' side.
+ */
+const sheetWidthVar = (width: number): CSSProperties => (width > 0 ? ({ ["--mushaf-sheet-w" as string]: `${width}px` } as CSSProperties) : {});
 
 function MushafFolio({ page, main = false }: { page: number; main?: boolean }) {
   const { language } = useLanguage();
@@ -768,7 +775,7 @@ function MushafFolio({ page, main = false }: { page: number; main?: boolean }) {
 /** A copy of a page and its number — what is drawn while a page turns (PageTurn); it has no verse shapes. */
 function MushafLeafCopy({ page, width, height, leafRef, children }: { page: number; width: number; height: number; leafRef?: Ref<HTMLDivElement>; children?: ReactNode }) {
   return (
-    <div className="dithar-mushaf-leaf" ref={leafRef} data-leaf-side={folioSide(page)}>
+    <div className="dithar-mushaf-leaf" ref={leafRef} style={sheetWidthVar(width)} data-leaf-side={folioSide(page)}>
       <div className="dithar-mushaf-sheet" style={{ width, height }} data-leaves={folioSide(page)}>
         <MushafArt page={page} />
         {children}
@@ -901,6 +908,8 @@ function MushafReader({
   // Closed, it leaves only a small book icon beside the page (where one fits), and reopens where it was scrolled to on this page.
   const wordFloatScroll = useRef(0);
   const [wordIcon, setWordIcon] = useState<{ left: number; top: number; size: number; ring: boolean } | null>(null);
+  /** Bumped when the reader moves the icon, so its place is measured again. */
+  const [iconMoves, setIconMoves] = useState(0);
   const [panel, setPanel] = useState<null | "goto" | "settings" | "about" | "search">(null);
   // The controls are hidden while reading. A tap on the page shows them as a light overlay ABOVE the
   // page; another tap hides them. They never take room from the page and never move it.
@@ -1294,9 +1303,26 @@ function MushafReader({
           ? { ...small, size: WORD_ICON_SMALL_PX, ring: false }
           : { left: box.left + 10, top: box.top + (box.bottom - box.top - WORD_ICON_PX) / 2, size: WORD_ICON_PX, ring: false };
     const r = reader.getBoundingClientRect();
-    const next = { left: Math.round(spot.left - r.left), top: Math.round(spot.top - r.top), size: spot.size, ring: spot.ring };
+    // Moved by the reader (2026-12-07): their place instead, kept on the screen and, where it can be, off the page.
+    const saved = loadPageTafsirIconPlace();
+    const placed = saved ? settleIcon(iconPlaceFromShare(saved, spot.size, box), spot.size, box, pageBox ? [pageBox, ...avoid] : avoid) : spot;
+    const next = { left: Math.round(placed.left - r.left), top: Math.round(placed.top - r.top), size: spot.size, ring: spot.ring };
     setWordIcon((cur) => (cur && cur.left === next.left && cur.top === next.top && cur.size === next.size && cur.ring === next.ring ? cur : next));
-  }, [wordFloatAvailable, wordFloatOpen, page, sheetWidth, sheetHeight, area.w, area.h, zoom]);
+  }, [wordFloatAvailable, wordFloatOpen, page, sheetWidth, sheetHeight, area.w, area.h, zoom, iconMoves]);
+  // The icon dragged (or moved with the arrow keys) to [left, top] (reader coordinates): settled there and remembered.
+  const moveWordIcon = (left: number, top: number) => {
+    const stage = stageRef.current;
+    const reader = stage?.parentElement;
+    if (!stage || !reader || !wordIcon) return;
+    const r = reader.getBoundingClientRect();
+    const box = stage.getBoundingClientRect();
+    const sheet = bodyRef.current?.querySelector<HTMLElement>("[data-quran-sheet]")?.getBoundingClientRect();
+    const folio = bodyRef.current?.querySelector<HTMLElement>("[data-quran-folio]") ?? null;
+    const avoid = [...(folio?.querySelectorAll<HTMLElement>(".dithar-mushaf-folio-number, [data-quran-next-cue]") ?? [])].map((el) => el.getBoundingClientRect());
+    const at = settleIcon({ left: left + r.left, top: top + r.top }, wordIcon.size, box, sheet ? [sheet, ...avoid] : avoid);
+    savePageTafsirIconPlace(iconPlaceShare(at, wordIcon.size, box));
+    setIconMoves((n) => n + 1);
+  };
   // The open panel, level with the page: from the page's top edge to its bottom edge, as much of it as
   // is on the screen (a page taller than the screen scrolls; the panel keeps to the visible part of it,
   // so its header and list always stay in view). Measured again as the page scrolls, turns, zooms or
@@ -1314,8 +1340,15 @@ function MushafReader({
       const s = sheet?.getBoundingClientRect();
       const a = stage.getBoundingClientRect();
       const r = reader.getBoundingClientRect();
-      const top = s ? Math.max(s.top, a.top) : 0;
-      const bottom = s ? Math.min(s.bottom, a.bottom) : 0;
+      // While the controls show (2026-12-07), the panel keeps between them: where the page reaches the
+      // screen's top (an iPad, landscape) its header, × and handle would otherwise be under the toolbar.
+      // Their resting place (offsets ignore the slide-in transform, which may still be running).
+      const topBar = controls ? reader.querySelector<HTMLElement>(".dithar-quran-bar-top") : null;
+      const bottomBar = controls ? reader.querySelector<HTMLElement>(".dithar-quran-bar-bottom") : null;
+      const barTop = topBar ? r.top + topBar.offsetTop + topBar.offsetHeight : undefined;
+      const barBottom = bottomBar ? r.top + bottomBar.offsetTop : undefined;
+      const top = s ? Math.max(s.top, a.top, barTop ?? -Infinity) : 0;
+      const bottom = s ? Math.min(s.bottom, a.bottom, barBottom ?? Infinity) : 0;
       const next = s && bottom - top >= 120 ? { top: Math.round(top - r.top), height: Math.round(bottom - top) } : null;
       setTafsirBox((cur) => (cur && next && cur.top === next.top && cur.height === next.height ? cur : next));
     };
@@ -1334,7 +1367,7 @@ function MushafReader({
       body.removeEventListener("scroll", later);
       window.removeEventListener("resize", later);
     };
-  }, [wordFloatShown, page, sheetWidth, sheetHeight, area.w, area.h, zoom, shapes, failed]);
+  }, [wordFloatShown, page, sheetWidth, sheetHeight, area.w, area.h, zoom, shapes, failed, controls]);
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -1451,7 +1484,12 @@ function MushafReader({
   // not while the toolbar (which shows the same) is open. It takes no room and no touch from the page.
   const headQuarter = quarterOf(firstOnPage[0], firstOnPage[1]);
   const headGap = measured && !wide && !zoomed && !scrollable ? Math.floor((area.h - sheetHeight - FOLIO_PX) / 2) : 0;
-  const showHead = !controls && headGap >= PAGE_HEAD_MIN_GAP_PX && juz !== null && hizb !== null && headQuarter !== null;
+  const headFits = headGap >= PAGE_HEAD_MIN_GAP_PX && juz !== null && hizb !== null && headQuarter !== null;
+  const showHead = !controls && headFits;
+  // 2026-12-07: where the page head is drawn, the toolbar no longer repeats it (the Surah, Juz, Hizb and
+  // quarter); where it can't be (iPad portrait, landscape, a zoomed page) the toolbar is the only place
+  // they show, so it keeps them there.
+  const toolbarPlace = !headFits;
   const panelTitle = panel === "goto" ? t.goTo : panel === "settings" ? t.settings : panel === "search" ? t.search : t.about;
   const iconButton = "flex h-9 w-9 shrink-0 items-center justify-center rounded-full disabled:opacity-35";
   const plain = { color: "var(--color-text-primary)" };
@@ -1567,12 +1605,8 @@ function MushafReader({
               className="dithar-mushaf-head"
               dir={dir}
               lang={language}
-              style={(() => {
-                // The page's edges (margin: auto centres it; the leaves' room is on its outer side).
-                const extra = Math.max(0, area.w - sheetWidth - PAGE_EDGES_PX - LEAF_EDGES_PX) / 2;
-                const leaves = folioSide(page) === "left";
-                return { height: headGap, left: (leaves ? LEAF_EDGES_PX : PAGE_EDGES_PX) + extra, right: (leaves ? PAGE_EDGES_PX : LEAF_EDGES_PX) + extra };
-              })()}
+              // Over the page's own width, wherever it sits (lib/mushafPlacement.ts, as quranReader.css places it).
+              style={{ height: headGap, ...mushafPageGaps(area.w, sheetWidth, folioSide(page), LEAF_EDGES_PX) }}
               data-quran-page-head={page}
             >
               <span className="dithar-mushaf-head-surah" data-quran-head-surah={firstOnPage[0]}>
@@ -1616,7 +1650,7 @@ function MushafReader({
         />
       )}
       {wordFloatAvailable && !wordFloatOpen && wordIcon && !controls && !panel && !booklet && (
-        <WordMeaningsIcon left={wordIcon.left} top={wordIcon.top} size={wordIcon.size} ring={wordIcon.ring} onOpen={() => setWordFloatOpen(true)} label={t.pageTafsirOpen} title={t.pageTafsir} />
+        <WordMeaningsIcon left={wordIcon.left} top={wordIcon.top} size={wordIcon.size} ring={wordIcon.ring} onOpen={() => setWordFloatOpen(true)} onMoved={moveWordIcon} label={t.pageTafsirOpen} title={t.pageTafsir} />
       )}
       {!controls && !found && !booklet && (
         <p className="dithar-quran-hint" aria-hidden="true" data-quran-tap-hint="">
@@ -1635,15 +1669,37 @@ function MushafReader({
         <button type="button" onClick={onIndex} aria-label={t.quranHome} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full" style={ring} data-quran-home="">
           <Home size={15} strokeWidth={1.9} />
         </button>
-        {/* The surah name opens "Go to" (page, surah, verse). */}
+        {/* Opens "Go to" (page, surah, verse): titled with the surah name where the page head can't show
+            it, else «انتقال» (the head above the page already names the surah). */}
         <button type="button" onClick={() => setPanel("goto")} className="flex min-w-0 flex-1 flex-col items-center leading-tight" aria-label={t.goTo} data-quran-open-goto="">
-          <span className="flex max-w-full items-center gap-0.5 text-[16px] font-bold" style={{ color: "var(--color-text-primary)", fontFamily: "var(--font-display)" }} data-quran-title="">
-            {t.surah(surahName(position.surah, language))}
-            <ChevronDown size={14} className="shrink-0 opacity-60" />
-          </span>
-          <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }} data-quran-ayah={position.ayah}>
-            {t.ayah(digits(position.ayah))}
-          </span>
+          {toolbarPlace ? (
+            <>
+              <span className="flex max-w-full items-center gap-0.5 text-[16px] font-bold" style={{ color: "var(--color-text-primary)", fontFamily: "var(--font-display)" }} data-quran-title="">
+                {t.surah(surahName(position.surah, language))}
+                <ChevronDown size={14} className="shrink-0 opacity-60" />
+              </span>
+              <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }} data-quran-ayah={position.ayah}>
+                {t.ayah(digits(position.ayah))}
+              </span>
+            </>
+          ) : (
+            // Where you are first (the verse), then what the button does: never read as "go to verse 25".
+            <>
+              <span
+                className="flex max-w-full items-center gap-0.5 text-[16px] font-bold"
+                style={{ color: "var(--color-text-primary)", fontFamily: "var(--font-display)" }}
+                data-quran-ayah={position.ayah}
+                data-quran-current={verseKey(position.surah, position.ayah)}
+                data-quran-page={page}
+              >
+                {t.ayah(digits(position.ayah))}
+                <ChevronDown size={14} className="shrink-0 opacity-60" />
+              </span>
+              <span className="text-[11px]" style={{ color: "var(--color-text-muted)" }} data-quran-goto-title="">
+                {t.goTo}
+              </span>
+            </>
+          )}
         </button>
         <button type="button" onClick={() => setPanel("settings")} aria-label={t.settings} className={iconButton} style={plain} data-quran-open-settings="">
           <Settings2 size={18} />
@@ -1702,7 +1758,8 @@ function MushafReader({
           </button>
         </div>
         {/* The Mushaf's own divisions for this page: where it is in the Juz and Hizb, its number, and
-            any quarter-hizb (۞) that begins on it. */}
+            any quarter-hizb (۞) that begins on it — only where the page head can't show them. */}
+        {toolbarPlace && (
         <p
           className="flex basis-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[11px] leading-snug"
           style={{ color: "var(--color-text-muted)" }}
@@ -1718,6 +1775,7 @@ function MushafReader({
             </span>
           ))}
         </p>
+        )}
       </header>
 
       <div className="dithar-quran-bar dithar-quran-bar-bottom" {...overlay(controls)}>

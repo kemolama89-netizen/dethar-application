@@ -7,6 +7,8 @@ import { arabicDigits, surahMeta } from "../lib/quranMeta";
 import { loadKfgqpcText, whenKfgqpcFontReady } from "../lib/kfgqpcText";
 import {
   loadPageTafsirFontScale,
+  loadPageTafsirPanelOffset,
+  savePageTafsirPanelOffset,
   PAGE_TAFSIR_FONT_DEFAULT,
   PAGE_TAFSIR_FONT_STEPS,
   savePageTafsirFontScale,
@@ -222,6 +224,7 @@ export function PageTafsirFloat({
       onScrolled={onScrolled}
       scrollRef={scroller}
       box={box}
+      move={{ load: loadPageTafsirPanelOffset, save: savePageTafsirPanelOffset, hint: t.pageTafsirMoveHint }}
       toolbar={
         <>
           <div className="dithar-pt-books" role="radiogroup" aria-label={b.chooseTafsir} data-pt-books="">

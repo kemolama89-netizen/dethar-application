@@ -711,13 +711,25 @@ describe("Qur'an reader — immersive full-screen reading", () => {
     expect(controls()).toBe("shown");
   });
 
-  it("the overlay carries the Surah, Juz, Hizb and page, the bookmark, zoom and the settings", async () => {
+  // 2026-12-07: where the page head shows the Surah, Juz, Hizb and quarter, the overlay no longer repeats them.
+  it("the page head carries the Surah, Juz and Hizb; the overlay doesn't repeat them but keeps Go to, the bookmark, zoom and the settings", async () => {
     await open(18, 10);
-    const info = container.querySelector("[data-quran-current]")!.textContent;
-    expect(container.querySelector("[data-quran-title]")!.textContent).toContain("سورة الكهف");
-    expect(info).toContain("الجزء ١٥");
-    expect(info).toContain("الحزب");
-    expect(info).toContain(`صفحة ${["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"].reduce((s, d, i) => s.replaceAll(String(i), d), String(pageOf(18, 10)))}`);
+    const head = container.querySelector("[data-quran-page-head]")!;
+    expect(head.textContent).toContain("سورة الكهف");
+    expect(head.textContent).toContain("الجزء ١٥");
+    expect(head.textContent).toContain("الحزب");
+    const bar = container.querySelector(".dithar-quran-bar-top")!;
+    expect(bar.querySelector("[data-quran-title]")).toBeNull();
+    expect(bar.querySelector("[data-quran-juz], [data-quran-hizb], [data-quran-quarter]")).toBeNull();
+    expect(bar.textContent).not.toContain("سورة الكهف");
+    expect(bar.textContent).not.toContain("الجزء");
+    // Go to is still there, titled «انتقال», with the verse.
+    expect(bar.querySelector("[data-quran-goto-title]")!.textContent).toBe("انتقال");
+    expect(container.querySelector("[data-quran-current]")!.getAttribute("data-quran-current")).toBe("18:10");
+    click(container.querySelector("[data-quran-open-goto]")!);
+    expect(container.querySelector("[data-quran-panel='goto']")).not.toBeNull();
+    click(container.querySelector("[data-quran-panel='goto']")!); // its backdrop closes it
+    expect(container.querySelector("[data-quran-panel]")).toBeNull();
     expect(container.querySelector("[data-quran-bookmark-toggle]")).not.toBeNull();
     click(container.querySelector("[data-quran-quick-zoom='in']")!);
     expect(loadQuranZoom()).toBeGreaterThan(QURAN_ZOOM_FIT);

@@ -174,6 +174,122 @@ export function savePageTafsirPanelOpen(open: boolean): void {
   }
 }
 
+// ---- Where the reader moved the panel (2026-12-07; this device) ----
+// Kept as a share of the reader's width and height from the panel's own place (the page's left edge,
+// level with its top), not in pixels, so it means the same after the screen turns or another device
+// size; the panel re-fits it to the screen each time (MushafSidePanel). {0, 0}: its own place.
+const PANEL_OFFSET_KEY = "dithar:quran:page-tafsir:panel-offset:v1";
+
+export interface PanelOffset {
+  x: number;
+  y: number;
+}
+
+const finiteShare = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1;
+
+export function loadPageTafsirPanelOffset(): PanelOffset {
+  try {
+    const v = JSON.parse(localStorage.getItem(PANEL_OFFSET_KEY) ?? "null") as Partial<PanelOffset> | null;
+    if (v && finiteShare(v.x) && finiteShare(v.y)) return { x: v.x, y: v.y };
+  } catch {
+    // Unreadable: its own place.
+  }
+  return { x: 0, y: 0 };
+}
+
+export function savePageTafsirPanelOffset(offset: PanelOffset): void {
+  try {
+    if (!finiteShare(offset.x) || !finiteShare(offset.y)) return;
+    localStorage.setItem(PANEL_OFFSET_KEY, JSON.stringify({ x: offset.x, y: offset.y }));
+  } catch {
+    // Remembered for this visit only.
+  }
+}
+
+/**
+ * The panel's move (px) kept inside the room it may use: [natural] is where it sits unmoved, [room] the
+ * reader's area it must stay within (both in the same coordinates). A panel larger than the room keeps
+ * its own place on that axis.
+ */
+export function clampPanelMove(
+  move: { x: number; y: number },
+  natural: { left: number; top: number; width: number; height: number },
+  room: { left: number; top: number; right: number; bottom: number },
+): { x: number; y: number } {
+  const axis = (v: number, start: number, size: number, min: number, max: number) => {
+    const lo = min - start;
+    const hi = max - size - start;
+    if (hi < lo) return 0;
+    return Math.round(Math.min(hi, Math.max(lo, v)));
+  };
+  return { x: axis(move.x, natural.left, natural.width, room.left, room.right), y: axis(move.y, natural.top, natural.height, room.top, room.bottom) };
+}
+
+// ---- Where the reader moved the closed panel's round icon (2026-12-07; this device) ----
+// Kept as a share of the room it may move in (0 = the area's left/top edge, 1 = its right/bottom edge),
+// not in pixels, so it means the same after the screen turns. null: never moved — its own place beside the page.
+const ICON_PLACE_KEY = "dithar:quran:page-tafsir:icon-place:v1";
+const unitShare = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
+
+export function loadPageTafsirIconPlace(): PanelOffset | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(ICON_PLACE_KEY) ?? "null") as Partial<PanelOffset> | null;
+    if (v && unitShare(v.x) && unitShare(v.y)) return { x: v.x, y: v.y };
+  } catch {
+    // Unreadable: its own place.
+  }
+  return null;
+}
+
+export function savePageTafsirIconPlace(place: PanelOffset): void {
+  try {
+    if (!unitShare(place.x) || !unitShare(place.y)) return;
+    localStorage.setItem(ICON_PLACE_KEY, JSON.stringify({ x: place.x, y: place.y }));
+  } catch {
+    // Remembered for this visit only.
+  }
+}
+
+type Rect = { left: number; top: number; right: number; bottom: number };
+
+/** The icon's place as shares of its room, and back (the room: [area] less the icon's own size). */
+export function iconPlaceShare(pos: { left: number; top: number }, size: number, area: Rect): PanelOffset {
+  const share = (v: number, from: number, span: number) => (span <= 0 ? 0 : Math.min(1, Math.max(0, (v - from) / span)));
+  return { x: share(pos.left, area.left, area.right - area.left - size), y: share(pos.top, area.top, area.bottom - area.top - size) };
+}
+export function iconPlaceFromShare(place: PanelOffset, size: number, area: Rect): { left: number; top: number } {
+  return { left: area.left + place.x * Math.max(0, area.right - area.left - size), top: area.top + place.y * Math.max(0, area.bottom - area.top - size) };
+}
+
+/**
+ * Where the icon may rest: kept inside [area] (never off the screen); and where it would cover the page
+ * or anything in [avoid] (the page number, the catchword), moved to the nearest spot just clear of them,
+ * if the area has one. Where none exists (a page filling the screen), it stays where it was put, inside the area.
+ */
+export function settleIcon(pos: { left: number; top: number }, size: number, area: Rect, avoid: readonly Rect[], gap = 4): { left: number; top: number } {
+  const clamp = (v: number, lo: number, hi: number) => (hi < lo ? lo : Math.min(hi, Math.max(lo, v)));
+  const inArea = (p: { left: number; top: number }) => ({ left: clamp(p.left, area.left, area.right - size), top: clamp(p.top, area.top, area.bottom - size) });
+  const hits = (p: { left: number; top: number }) => avoid.filter((b) => p.left < b.right && b.left < p.left + size && p.top < b.bottom && b.top < p.top + size);
+  const fits = (p: { left: number; top: number }) => p.left >= area.left - 0.5 && p.top >= area.top - 0.5 && p.left + size <= area.right + 0.5 && p.top + size <= area.bottom + 0.5;
+  const here = inArea(pos);
+  const covered = hits(here);
+  if (!covered.length) return { left: Math.round(here.left), top: Math.round(here.top) };
+  const options: { left: number; top: number }[] = [];
+  for (const b of avoid) {
+    options.push(
+      { left: b.left - gap - size, top: here.top },
+      { left: b.right + gap, top: here.top },
+      { left: here.left, top: b.top - gap - size },
+      { left: here.left, top: b.bottom + gap },
+    );
+  }
+  const clear = options.map((o) => ({ left: clamp(o.left, area.left, area.right - size), top: clamp(o.top, area.top, area.bottom - size) })).filter((o) => fits(o) && !hits(o).length);
+  if (!clear.length) return { left: Math.round(here.left), top: Math.round(here.top) };
+  const dist = (o: { left: number; top: number }) => Math.hypot(o.left - here.left, o.top - here.top);
+  const best = clear.reduce((a, o) => (dist(o) < dist(a) ? o : a));
+  return { left: Math.round(best.left), top: Math.round(best.top) };
+}
+
 /** Test seam. */
 export function resetPageTafsirCacheForTesting(): void {
   cache.clear();

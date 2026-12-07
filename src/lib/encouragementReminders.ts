@@ -163,6 +163,9 @@ export function buildEncouragementSlots(
       const range = periods.find((p) => at >= p.start && at < p.end);
       if (!range) return;
       const next = times[i + 1] ?? Number.POSITIVE_INFINITY;
+      // The day's last time in the morning stays until the end of the permitted hours, even past
+      // the morning period's end (e.g. 11:00 with hours ending 12:00): shown for the hour, not minutes.
+      const lastMorning = i === times.length - 1 && range.period === "morning";
       const hhmm = (() => {
         const m = start + i * settings.intervalMinutes;
         return `${pad(Math.floor(m / 60))}${pad(m % 60)}`;
@@ -172,9 +175,9 @@ export function buildEncouragementSlots(
         at,
         date: deviceLocalDate(at),
         period: range.period,
-        until: Math.min(next, range.end),
+        until: lastMorning ? Math.max(range.end, quietAt) : Math.min(next, range.end),
         quietAt,
-        periodEnd: range.end,
+        periodEnd: lastMorning ? Math.max(range.end, quietAt) : range.end,
       });
     });
   }

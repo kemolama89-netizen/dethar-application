@@ -211,6 +211,37 @@ describe("the quiet lock-screen card (the default display)", () => {
       expect(s.until, s.key).toBeLessThanOrEqual(s.periodEnd!);
     }
   });
+
+  it("the day's last morning time stays until the end of the permitted hours (09:00–12:00, every 2 hours)", () => {
+    const slots = buildEncouragementSlots(now, { ...on, intervalMinutes: 120, startTime: "09:00", endTime: "12:00" }, kuwait, 2);
+    const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kuwait", hour: "2-digit", minute: "2-digit", hour12: false });
+    const days = new Set(slots.map((s) => s.key.slice(4, 14)));
+    expect(days.size).toBeGreaterThanOrEqual(2);
+    for (const day of days) {
+      const [nine, eleven] = slots.filter((s) => s.key.slice(4, 14) === day);
+      if (!nine || !eleven) continue; // today's 09:00 may already be past
+      const morningEnd = dayPeriodsFor(nine.at).find((p) => p.period === "morning")!.end;
+      // Kuwait, late November: the morning period ends before 12:00 (Dhuhr − 30 min).
+      expect(morningEnd).toBeLessThan(nine.quietAt!);
+      expect([nine.period, eleven.period]).toEqual(["morning", "morning"]);
+      // 09:00 is unchanged: until 11:00, its period's end as before.
+      expect(fmt.format(new Date(nine.until))).toBe("11:00");
+      expect(nine.periodEnd).toBe(morningEnd);
+      // 11:00, the last: until 12:00, not the morning period's end.
+      expect(fmt.format(new Date(eleven.until))).toBe("12:00");
+      expect(fmt.format(new Date(eleven.periodEnd!))).toBe("12:00");
+    }
+  });
+
+  it("a last time outside the morning keeps its period's end", () => {
+    const slots = buildEncouragementSlots(now, { ...on, intervalMinutes: 120, startTime: "13:00", endTime: "16:00" }, kuwait, 1);
+    for (const s of slots) {
+      const period = dayPeriodsFor(s.at).find((p) => p.period === s.period)!;
+      expect(s.period, s.key).not.toBe("morning");
+      expect(s.periodEnd, s.key).toBe(period.end);
+      expect(s.until, s.key).toBeLessThanOrEqual(period.end);
+    }
+  });
 });
 
 function dayPeriodsFor(at: number) {

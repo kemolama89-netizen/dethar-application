@@ -74,4 +74,12 @@ class RecognitionSoundsPolicyTest {
             assertFalse(RecognitionSoundsPolicy.streamsToMute(playing, systemLinkedToRinger = true).contains(AudioManager.STREAM_SYSTEM))
         }
     }
+
+    @Test
+    fun afterAStopTheMuteOutlastsTheClosingToneButNotForLong() {
+        // The recognition service's closing tone comes a moment after cancel()/destroy(): still muted then,
+        // yet the phone's own sounds are back within a few seconds.
+        assertTrue(RecognitionSoundsPolicy.UNMUTE_AFTER_STOP_MS >= 1_000L)
+        assertTrue(RecognitionSoundsPolicy.UNMUTE_AFTER_STOP_MS <= 3_000L)
+    }
 }

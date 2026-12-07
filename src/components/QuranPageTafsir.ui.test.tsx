@@ -230,6 +230,84 @@ describe("the page's Tafsir in the reader's side panel", () => {
     expect(one("[data-wm-float-scroll]")!.scrollTop).toBe(120);
   });
 
+  // 2026-12-07: the round book button can be dragged anywhere on the screen; a tap still opens the Tafsir.
+  it("the book button drags freely, is remembered, settles off the page, and a tap (or a tiny wobble) still opens it", async () => {
+    const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top, toJSON() {} }) as DOMRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.hasAttribute("data-quran-swipe")) return rect(0, 0, 390, 844);
+      if (this.hasAttribute("data-quran-sheet")) return rect(7, 100, 383, 709);
+      if (this.hasAttribute("data-quran-folio")) return rect(7, 709, 383, 739);
+      return rect(0, 0, 0, 0);
+    });
+    const pointer = (el: HTMLElement, type: string, x: number, y: number) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+      Object.defineProperties(e, { pointerId: { value: 7 }, pointerType: { value: "touch" } });
+      act(() => void el.dispatchEvent(e));
+    };
+    const dragBy = (el: HTMLElement, dx: number, dy: number) => {
+      pointer(el, "pointerdown", 50, 50);
+      pointer(el, "pointermove", 50 + dx / 2, 50 + dy / 2);
+      pointer(el, "pointermove", 50 + dx, 50 + dy);
+      pointer(el, "pointerup", 50 + dx, 50 + dy);
+      click(el); // the click a finger lifting sends
+    };
+    await open();
+    await turnOn();
+    await waitForPanelPage(22);
+    click(one("[data-wm-close]")!);
+    let icon = one("[data-wm-icon]")!;
+    const start = { left: parseFloat(icon.style.left), top: parseFloat(icon.style.top) };
+
+    // A drag to the empty room under the page: moves it there, and opens nothing.
+    dragBy(icon, 200, 760 - start.top);
+    expect(one("[data-wm-float]")).toBeNull();
+    icon = one("[data-wm-icon]")!;
+    expect(parseFloat(icon.style.left)).toBe(start.left + 200);
+    expect(parseFloat(icon.style.top)).toBe(760);
+    expect(JSON.parse(localStorage.getItem("dithar:quran:page-tafsir:icon-place:v1")!)).toMatchObject({ x: expect.any(Number), y: expect.any(Number) });
+
+    // Dropped on the verses: it settles just clear of the page instead.
+    dragBy(icon, 0, 400 - 760);
+    icon = one("[data-wm-icon]")!;
+    const top = parseFloat(icon.style.top);
+    expect(top + 34 <= 100 || top >= 709).toBe(true);
+
+    // Never off the screen.
+    dragBy(icon, -1000, 2000);
+    icon = one("[data-wm-icon]")!;
+    expect(parseFloat(icon.style.left)).toBe(0);
+    expect(parseFloat(icon.style.top)).toBe(844 - 34);
+
+    // A wobble under the drag threshold is a tap: it opens the Tafsir.
+    pointer(icon, "pointerdown", 50, 50);
+    pointer(icon, "pointermove", 53, 52);
+    pointer(icon, "pointerup", 53, 52);
+    click(icon);
+    expect(one("[data-wm-float]")).not.toBeNull();
+
+    // Closed again (and after the reader reopens): it comes back where it was left.
+    click(one("[data-wm-close]")!);
+    icon = one("[data-wm-icon]")!;
+    expect(parseFloat(icon.style.left)).toBe(0);
+    expect(parseFloat(icon.style.top)).toBe(844 - 34);
+  });
+
+  it("the book button moves with the arrow keys, and Enter still opens it", async () => {
+    await open();
+    await turnOn();
+    await waitForPanelPage(22);
+    click(one("[data-wm-close]")!);
+    const icon = one("[data-wm-icon]")!;
+    const page = one("[data-quran-mushaf-page]")!.dataset.quranMushafPage;
+    expect(page).toBe("22");
+    act(() => void icon.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })));
+    // The arrow moved the button (and remembered it), not the page.
+    expect(one("[data-quran-mushaf-page]")!.dataset.quranMushafPage).toBe(page);
+    expect(localStorage.getItem("dithar:quran:page-tafsir:icon-place:v1")).not.toBeNull();
+    click(one("[data-wm-icon]")!);
+    expect(one("[data-wm-float]")).not.toBeNull();
+  });
+
   it("the book button: 34 px with a 44 px tap ring beside the page, never over it — and its earlier 28 px where only that fits in its place", async () => {
     const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top, toJSON() {} }) as DOMRect;
     let pageTop = 100;

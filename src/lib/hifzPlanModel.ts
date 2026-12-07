@@ -38,8 +38,22 @@ export type PlanSettings = {
   order: NewOrder | null;
 };
 
-export type AssessmentPassage = { surah: number; from: number; to: number; minutes: number; outcome: Outcome };
-export type AssessmentRecord = { at: number; passages: AssessmentPassage[] };
+/** `tier`: the adaptive estimate's difficulty step (2026-12-07; absent in earlier records). */
+export type AssessmentPassage = { surah: number; from: number; to: number; minutes: number; outcome: Outcome; tier?: number };
+/**
+ * One estimate. Since 2026-12-07 it may also hold, all optional so earlier records stay as they are:
+ * `known` — passages the user said they already know (replaced, never rated);
+ * `strength` — the self-assessed strength of what is already registered, kept apart from how much is
+ * registered (`coveragePages`); `comfortablePages` — the longest passage recalled comfortably.
+ */
+export type AssessmentRecord = {
+  at: number;
+  passages: AssessmentPassage[];
+  known?: { surah: number; from: number; to: number }[];
+  strength?: { look: "rarely" | "sometimes" | "often"; lastRevision: "week" | "month" | "longer"; result: "steady" | "needs-review" | "needs-much-review" } | null;
+  coveragePages?: number;
+  comfortablePages?: number | null;
+};
 
 export type UnitState = {
   page: number;

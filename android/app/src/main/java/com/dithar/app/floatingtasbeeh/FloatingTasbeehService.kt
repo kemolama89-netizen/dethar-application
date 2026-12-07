@@ -159,8 +159,8 @@ class FloatingTasbeehService : Service() {
                 }
             }
             view.setColors(lookColors)
+            if (!addOverlay(view, params)) return
             fullView = view
-            windowManager.addView(view, params)
         }
         applyScreen()
         applySelectedDhikr()
@@ -215,12 +215,28 @@ class FloatingTasbeehService : Service() {
             pillParams = params
             val view = CounterPillView(this, pillListener)
             view.setColors(lookColors)
+            if (!addOverlay(view, params)) return
             pillView = view
-            windowManager.addView(view, params)
         }
         applySelectedDhikr()
         applyLook()
     }
+
+    /**
+     * Adds an overlay window. A device can refuse it (the permission withdrawn a moment before, or a
+     * maker's restriction): then the service closes itself — its notification goes too — instead of
+     * crashing DITHAR. The app's tab then opens the in-app counter the next time (activate re-checks).
+     */
+    private fun addOverlay(view: android.view.View, params: WindowManager.LayoutParams): Boolean =
+        try {
+            windowManager.addView(view, params)
+            true
+        } catch (e: RuntimeException) {
+            android.util.Log.w("FloatingTasbeeh", "overlay refused by the system: ${e.javaClass.simpleName} ${e.message}")
+            mode = CounterOverlayRules.Mode.CLOSED
+            closeOverlay()
+            false
+        }
 
     private fun removeFull() {
         fullView?.let {
